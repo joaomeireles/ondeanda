@@ -13,7 +13,6 @@ export default async function handler(req, res) {
 
     if (!pattern) return res.status(404).json({ error: 'Pattern not found' });
 
-    // Fetch shape if available
     let coordinates = [];
     if (pattern.shape_id) {
       try {
@@ -25,18 +24,35 @@ export default async function handler(req, res) {
       } catch (e) {}
     }
 
-    // Fallback: stop coordinates from path
-    if (!coordinates.length && pattern.path) {
-      const stopIds = [...new Set(pattern.path.map(p => p.stop_id).filter(Boolean))];
-      // For simplicity return path stop ids; client can request stops
+    // Enrich stops with names (sample first few for speed)
+    const path = pattern.path || [];
+    const stopIds = [...new Set(path.map(p => p.stop_id).filter(Boolean))].slice(0, 30);
+    let stopMap = {};
+    if (stopIds.length) {
+      try {
+        const stopsRes = await fetch('https://api.carrismetropolitana.pt/v2/stops');
+        const stops = await stopsRes.json();
+        stopMap = Object.fromEntries((stops || []).map(s => [s.id, s.name || s.stop_name || s.id]));
+      } catch (e) {}
     }
+
+    const enrichedPath = path.map(p => ({
+      ...p,
+      stop_name: stopMap[p.stop_id] || p.stop_id
+    }));
+
+    const origin = enrichedPath[0]?.stop_name || pattern.long_name?.split(' - ')[0] || '';
+    const destination = enrichedPath[enrichedPath.length - 1]?.stop_name || pattern.headsign || '';
 
     res.status(200).json({
       id: pattern.id,
       line_id: pattern.line_id,
       headsign: pattern.headsign,
+      long_name: pattern.long_name,
+      origin,
+      destination,
       coordinates,
-      path: pattern.path || []
+      path: enrichedPath.slice(0, 40)
     });
   } catch (error) {
     console.error(error);
