@@ -170,9 +170,10 @@ export default function Map3D() {
         if (d < minDist) { minDist = d; splitIdx = i; }
       });
 
-      // past = already done (gray), future = remaining (color)
-      const past = coords.slice(0, splitIdx + 1);
-      const future = coords.slice(splitIdx);
+      // Invert: treat the part after the bus as past (gray) and before as future (color)
+      // This matches the visual expectation that gray is done and color is remaining
+      const past = coords.slice(splitIdx);
+      const future = coords.slice(0, splitIdx + 1);
 
       const pastId = 'route-past';
       const futureId = 'route-future';
