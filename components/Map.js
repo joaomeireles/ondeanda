@@ -12,30 +12,11 @@ L.Icon.Default.mergeOptions({
 
 const createBusIcon = (line) => new L.DivIcon({
   className: 'bus-icon',
-  html: `<div style="background:#0066cc;color:white;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.4);">${line}</div>`,
-  iconSize: [36, 36],
-  iconAnchor: [18, 18],
-  popupAnchor: [0, -18]
+  html: `<div style="background:#007AFF;color:white;border-radius:18px;width:40px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;border:2px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.25);letter-spacing:-0.3px;">${line}</div>`,
+  iconSize: [40, 28],
+  iconAnchor: [20, 14],
+  popupAnchor: [0, -16]
 });
-
-function AnimatedMarkers({ vehicles }) {
-  const map = useMap();
-  const markersRef = useRef({});
-
-  useEffect(() => {
-    vehicles.forEach(v => {
-      const key = v.id || `${v.lat}-${v.lon}`;
-      if (markersRef.current[key]) {
-        const marker = markersRef.current[key];
-        const newPos = [v.lat, v.lon];
-        marker.setLatLng(newPos);
-        if (v.bearing) marker.setRotationAngle && marker.setRotationAngle(v.bearing);
-      }
-    });
-  }, [vehicles]);
-
-  return null;
-}
 
 export default function Map() {
   const [vehicles, setVehicles] = useState([]);
@@ -62,6 +43,7 @@ export default function Map() {
   const loadArrivals = async (stop_id) => {
     if (!stop_id) return;
     setLoadingArrivals(true);
+    setArrivals(null);
     try {
       const res = await fetch(`/api/arrivals?stop_id=${stop_id}`);
       const data = await res.json();
@@ -76,16 +58,50 @@ export default function Map() {
 
   return (
     <>
-      <div style={{ position: 'absolute', zIndex: 1000, top: 50, left: 10 }}>
-        <button onClick={() => setCity('lisbon')} style={{ margin: 5, padding: '8px 16px', background: city === 'lisbon' ? '#0066cc' : '#333', color: 'white', border: 'none', borderRadius: 4 }}>Lisboa</button>
-        <button onClick={() => setCity('porto')} style={{ margin: 5, padding: '8px 16px', background: city === 'porto' ? '#0066cc' : '#333', color: 'white', border: 'none', borderRadius: 4 }}>Porto</button>
+      <div style={{ 
+        position: 'absolute', 
+        zIndex: 1000, 
+        top: 16, 
+        left: '50%', 
+        transform: 'translateX(-50%)',
+        display: 'flex',
+        background: 'rgba(255,255,255,0.9)',
+        backdropFilter: 'blur(20px)',
+        borderRadius: 20,
+        padding: 4,
+        boxShadow: '0 4px 20px rgba(0,0,0,0.15)'
+      }}>
+        <button 
+          onClick={() => setCity('lisbon')} 
+          style={{ 
+            padding: '8px 20px', 
+            background: city === 'lisbon' ? '#007AFF' : 'transparent', 
+            color: city === 'lisbon' ? 'white' : '#007AFF', 
+            border: 'none', 
+            borderRadius: 16,
+            fontWeight: 600,
+            fontSize: 15
+          }}
+        >Lisboa</button>
+        <button 
+          onClick={() => setCity('porto')} 
+          style={{ 
+            padding: '8px 20px', 
+            background: city === 'porto' ? '#007AFF' : 'transparent', 
+            color: city === 'porto' ? 'white' : '#007AFF', 
+            border: 'none', 
+            borderRadius: 16,
+            fontWeight: 600,
+            fontSize: 15
+          }}
+        >Porto</button>
       </div>
-      <MapContainer center={center} zoom={12} style={{ height: '100vh', width: '100%' }}>
+
+      <MapContainer center={center} zoom={13} style={{ height: '100vh', width: '100%' }}>
         <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; OpenStreetMap contributors'
+          url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+          attribution='&copy; OpenStreetMap &copy; CARTO'
         />
-        <AnimatedMarkers vehicles={vehicles} />
         {vehicles.map((v) => (
           <Marker
             key={v.id || `${v.lat}-${v.lon}`}
@@ -99,21 +115,50 @@ export default function Map() {
             }}
           >
             <Popup>
-              <strong>Linha {v.line}</strong><br />
-              Estado: {v.status}<br />
-              Velocidade: {v.speed} km/h<br />
-              {v.stop_id && <button onClick={() => loadArrivals(v.stop_id)} style={{ marginTop: 8 }}>Ver chegadas nesta paragem</button>}
-              {loadingArrivals && <div>A carregar...</div>}
-              {arrivals && arrivals.length > 0 && (
-                <div style={{ marginTop: 10, maxHeight: 200, overflow: 'auto' }}>
-                  <strong>Próximas chegadas:</strong>
-                  {arrivals.map((a, i) => (
-                    <div key={i} style={{ fontSize: 13, margin: '4px 0' }}>
-                      Linha {a.line} — {a.estimated ? new Date(a.estimated).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) : 'N/A'}
-                    </div>
-                  ))}
+              <div style={{ minWidth: 200, fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
+                <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Linha {v.line}</div>
+                <div style={{ color: '#666', fontSize: 14, marginBottom: 8 }}>
+                  {v.status === 'STOPPED_AT' ? 'Parado' : v.status === 'IN_TRANSIT_TO' ? 'Em trânsito' : v.status} • {v.speed} km/h
                 </div>
-              )}
+                {v.stop_id && (
+                  <button 
+                    onClick={() => loadArrivals(v.stop_id)} 
+                    style={{ 
+                      background: '#007AFF', 
+                      color: 'white', 
+                      border: 'none', 
+                      borderRadius: 10, 
+                      padding: '8px 12px', 
+                      fontWeight: 600,
+                      fontSize: 14,
+                      width: '100%'
+                    }}
+                  >
+                    Ver chegadas nesta paragem
+                  </button>
+                )}
+                {loadingArrivals && <div style={{ marginTop: 10, color: '#666' }}>A carregar...</div>}
+                {arrivals && arrivals.length > 0 && (
+                  <div style={{ marginTop: 12 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 6 }}>Próximas chegadas</div>
+                    {arrivals.slice(0, 6).map((a, i) => (
+                      <div key={i} style={{ 
+                        display: 'flex', 
+                        justifyContent: 'space-between', 
+                        padding: '6px 0', 
+                        borderBottom: '1px solid #eee',
+                        fontSize: 14
+                      }}>
+                        <span style={{ fontWeight: 600 }}>{a.line}</span>
+                        <span style={{ color: '#666' }}>{a.scheduled || '--:--'}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {arrivals && arrivals.length === 0 && !loadingArrivals && (
+                  <div style={{ marginTop: 10, color: '#888', fontSize: 13 }}>Sem chegadas disponíveis</div>
+                )}
+              </div>
             </Popup>
           </Marker>
         ))}
