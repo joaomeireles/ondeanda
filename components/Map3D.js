@@ -275,7 +275,6 @@ export default function Map3D() {
     });
   }, [vehicles]);
 
-  // Scroll to nearest stop when details load
   useEffect(() => {
     if (!details?.path || !selected || !stopListRef.current) return;
     const path = details.path;
@@ -423,53 +422,57 @@ export default function Map3D() {
           background: 'rgba(255,255,255,0.96)',
           backdropFilter: 'blur(20px)',
           borderRadius: 18,
-          padding: '14px 16px',
           boxShadow: '0 8px 30px rgba(0,0,0,0.2)',
           maxHeight: '50vh',
-          overflow: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
           fontSize: 14
         }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <strong style={{ fontSize: 17 }}>Linha {selected.line}</strong>
-            <button onClick={() => setSelected(null)} style={{ border: 'none', background: 'none', fontSize: 18, cursor: 'pointer' }}>×</button>
-          </div>
-          {details ? (
-            <>
-              <div style={{ marginBottom: 6, color: '#333' }}>
-                <strong>{details.origin || '—'}</strong> → <strong>{details.destination || details.headsign || '—'}</strong>
-              </div>
-              {nearestStop && nearestStop.arrival && (
-                <div style={{ fontSize: 13, color: '#333', marginBottom: 6 }}>
-                  Próxima paragem estimada: <strong>{nearestStop.stop_name}</strong>
-                  {nearestStop.arrival && <span> · horário previsto {nearestStop.arrival}</span>}
+          <div style={{ padding: '14px 16px 8px', flexShrink: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <strong style={{ fontSize: 17 }}>Linha {selected.line}</strong>
+              <button onClick={() => setSelected(null)} style={{ border: 'none', background: 'none', fontSize: 18, cursor: 'pointer' }}>×</button>
+            </div>
+            {details ? (
+              <>
+                <div style={{ marginBottom: 4, color: '#333' }}>
+                  <strong>{details.origin || '—'}</strong> → <strong>{details.destination || details.headsign || '—'}</strong>
                 </div>
-              )}
-              {details.note && (
-                <div style={{ fontSize: 11, color: '#888', marginBottom: 6, fontStyle: 'italic' }}>{details.note}</div>
-              )}
-              <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>
-                Pontos azuis = paragens oficiais · linha cinza = já feito · cor = falta
-              </div>
-              <div ref={stopListRef} style={{ fontSize: 13 }}>
-                {(details.path || []).map((s, i) => (
-                  <div key={i} style={{
-                    padding: '4px 0',
-                    borderBottom: '1px solid #eee',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    color: s.isPast ? '#aaa' : '#000',
-                    textDecoration: s.isPast ? 'line-through' : 'none',
-                    background: nearestStop && s.stop_id === nearestStop.stop_id ? 'rgba(0,122,255,0.08)' : 'transparent',
-                    borderRadius: 4
-                  }}>
-                    <span>{s.stop_name || s.stop_id}</span>
-                    {s.arrival && <span style={{ color: s.isPast ? '#aaa' : '#666', fontSize: 12 }}>{s.arrival}</span>}
+                {nearestStop && nearestStop.arrival && (
+                  <div style={{ fontSize: 13, color: '#333', marginBottom: 4 }}>
+                    Próxima paragem estimada: <strong>{nearestStop.stop_name}</strong>
+                    {nearestStop.arrival && <span> · horário previsto {nearestStop.arrival}</span>}
                   </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div style={{ color: '#666' }}>A carregar rota…</div>
+                )}
+                {details.note && (
+                  <div style={{ fontSize: 11, color: '#888', marginBottom: 4, fontStyle: 'italic' }}>{details.note}</div>
+                )}
+                <div style={{ fontSize: 12, color: '#666' }}>
+                  Pontos azuis = paragens oficiais · linha cinza = já feito · cor = falta
+                </div>
+              </>
+            ) : (
+              <div style={{ color: '#666' }}>A carregar rota…</div>
+            )}
+          </div>
+          {details && (
+            <div ref={stopListRef} style={{ fontSize: 13, overflow: 'auto', flex: 1, padding: '0 16px 14px' }}>
+              {(details.path || []).map((s, i) => (
+                <div key={i} style={{
+                  padding: '4px 0',
+                  borderBottom: '1px solid #eee',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  color: s.isPast ? '#aaa' : '#000',
+                  textDecoration: s.isPast ? 'line-through' : 'none',
+                  background: nearestStop && s.stop_id === nearestStop.stop_id ? 'rgba(0,122,255,0.08)' : 'transparent',
+                  borderRadius: 4
+                }}>
+                  <span>{s.stop_name || s.stop_id}</span>
+                  {s.arrival && <span style={{ color: s.isPast ? '#aaa' : '#666', fontSize: 12 }}>{s.arrival}</span>}
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
