@@ -13,6 +13,7 @@ export default function Map3D() {
   const [selected, setSelected] = useState(null);
   const [details, setDetails] = useState(null);
   const [stopInfo, setStopInfo] = useState(null);
+  const [showStops, setShowStops] = useState(true);
 
   useEffect(() => {
     if (mapRef.current) return;
@@ -75,6 +76,13 @@ export default function Map3D() {
       mapRef.current = null;
     };
   }, []);
+
+  // Toggle stops layer visibility
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.getLayer('all-stops-circle')) return;
+    map.setLayoutProperty('all-stops-circle', 'visibility', showStops ? 'visible' : 'none');
+  }, [showStops]);
 
   useEffect(() => {
     if (!mapRef.current) return;
@@ -323,6 +331,25 @@ export default function Map3D() {
           fontSize: 15
         }}>Porto</button>
       </div>
+
+      {/* Toggle stops layer */}
+      <button onClick={() => setShowStops(s => !s)} style={{
+        position: 'absolute',
+        zIndex: 10,
+        top: 70,
+        right: 12,
+        background: showStops ? '#007AFF' : 'rgba(255,255,255,0.9)',
+        color: showStops ? 'white' : '#007AFF',
+        border: 'none',
+        borderRadius: 12,
+        padding: '8px 12px',
+        fontWeight: 600,
+        fontSize: 13,
+        boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+        cursor: 'pointer'
+      }}>
+        {showStops ? 'Paragens ON' : 'Paragens OFF'}
+      </button>
 
       {stopInfo && (
         <div style={{
