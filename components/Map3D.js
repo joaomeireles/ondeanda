@@ -18,41 +18,13 @@ export default function Map3D() {
       container: mapContainer.current,
       style: 'https://tiles.openfreemap.org/styles/liberty',
       center: city === 'lisbon' ? [-9.1393, 38.7223] : [-8.6291, 41.1579],
-      zoom: 14,
-      pitch: 55,
-      bearing: -15,
+      zoom: 13.5,
+      pitch: 40,
+      bearing: -10,
       antialias: true
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-
-    map.on('load', () => {
-      // Add 3D buildings
-      if (!map.getLayer('3d-buildings')) {
-        map.addLayer({
-          id: '3d-buildings',
-          source: 'openmaptiles',
-          'source-layer': 'building',
-          type: 'fill-extrusion',
-          minzoom: 13,
-          filter: ['!=', ['get', 'hide_3d'], true],
-          paint: {
-            'fill-extrusion-color': [
-              'interpolate', ['linear'], ['get', 'render_height'],
-              0, '#e0e0e0', 50, '#c0c0c0', 100, '#a0a0a0'
-            ],
-            'fill-extrusion-height': [
-              'interpolate', ['linear'], ['zoom'],
-              13, 0,
-              16, ['get', 'render_height']
-            ],
-            'fill-extrusion-base': ['get', 'render_min_height'],
-            'fill-extrusion-opacity': 0.75
-          }
-        });
-      }
-    });
-
     mapRef.current = map;
 
     return () => {
@@ -64,7 +36,7 @@ export default function Map3D() {
   useEffect(() => {
     if (!mapRef.current) return;
     const center = city === 'lisbon' ? [-9.1393, 38.7223] : [-8.6291, 41.1579];
-    mapRef.current.flyTo({ center, zoom: 14, pitch: 55, duration: 1500 });
+    mapRef.current.flyTo({ center, zoom: 13.5, pitch: 40, duration: 1500 });
     setSelected(null);
   }, [city]);
 
@@ -148,7 +120,7 @@ export default function Map3D() {
           type: 'line',
           source: pastId,
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#888', 'line-width': 7, 'line-opacity': 0.5 }
+          paint: { 'line-color': '#666', 'line-width': 6, 'line-opacity': 0.55 }
         });
       }
 
@@ -164,8 +136,8 @@ export default function Map3D() {
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': selected.source === 'carris' ? '#FF3B30' : '#FF9500',
-            'line-width': 8,
-            'line-opacity': 0.95
+            'line-width': 7,
+            'line-opacity': 0.9
           }
         });
       }
