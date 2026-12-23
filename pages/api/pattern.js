@@ -1,34 +1,23 @@
-import carrisShapes from '../../lib/carris-shapes.json';
-
 export default async function handler(req, res) {
   const { id, source } = req.query;
   if (!id) return res.status(400).json({ error: 'id required' });
 
-  // Carris: use pre-extracted shapes
-  if (source === 'carris' || (id.includes('_') && !id.startsWith('['))) {
-    const coords = carrisShapes[id] || carrisShapes[id.split('_')[0] + '_0'] || [];
-    if (coords.length > 1) {
-      return res.status(200).json({
-        id,
-        source: 'carris',
-        coordinates: coords,
-        origin: '',
-        destination: '',
-        path: []
-      });
-    }
+  // Metropolitana: extract short pattern id like 3703_0_2 from full id
+  let shortId = String(id);
+  const m = shortId.match(/(\d+_\d+_\d+)$/);
+  if (m) shortId = m[1];
+  else {
+    const m2 = shortId.match(/(\d+_\d+)$/);
+    if (m2) shortId = m2[1] + '_2'; // common fallback
   }
 
-  // Metropolitana
-  let shortId = id;
-  const m = String(id).match(/(\d+_\d+_\d+)$/);
-  if (m) shortId = m[1];
-
   try {
-    const response = await fetch(`https://api.carrismetropolitana.pt/v2/patterns/${shortId}`);
+    const response = await fetch(`https://api.carrismetropolitana.pt/v2/patterns/${encodeURIComponent(shortId)}`);
+    if (!response.ok) {
+      return res.status(404).json({ error: 'Pattern not found', shortId });
+    }
     const data = await response.json();
     const pattern = Array.isArray(data) ? data[0] : data;
-
     if (!pattern) return res.status(404).json({ error: 'Pattern not found' });
 
     let coordinates = [];
@@ -44,6 +33,7 @@ export default async function handler(req, res) {
       } catch (e) {}
     }
 
+    // If no shape, build a rough path from stops
     let stopMap = {};
     try {
       const stopsRes = await fetch('https://api.carrismetropolitana.pt/v2/stops');
@@ -65,6 +55,10 @@ export default async function handler(req, res) {
         lon: st.lon
       };
     }).filter(s => s.lat && s.lon);
+
+    if (!coordinates.length && path.length > 1) {
+      coordinates = path.map(s => [s.lon, s.lat]);
+    }
 
     const origin = path[0]?.stop_name || pattern.long_name?.split(' - ')[0] || '';
     const destination = path[path.length - 1]?.stop_name || pattern.headsign || '';
