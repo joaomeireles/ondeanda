@@ -312,7 +312,7 @@ export default function Map3D() {
     setSelected({
       line: route.line,
       route_id: route.pattern_id,
-      source: 'metropolitana',
+      source: route.source || 'metropolitana',
       lat: stopInfo?.lat || 0,
       lon: stopInfo?.lon || 0
     });
@@ -397,15 +397,21 @@ export default function Map3D() {
             <div style={{ color: '#c00' }}>Erro a carregar</div>
           ) : (
             <div style={{ fontSize: 13 }}>
-              {(stopInfo.routes || []).length === 0 && <div style={{ color: '#666' }}>Sem carreiras encontradas</div>}
+              {(stopInfo.routes || []).length === 0 && <div style={{ color: '#666' }}>Sem próximas carreiras</div>}
               {(stopInfo.routes || []).map((r, i) => (
                 <div key={i} onClick={() => openRouteFromStop(r)} style={{
                   padding: '8px 0',
                   borderBottom: '1px solid #eee',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center'
                 }}>
-                  <div style={{ fontWeight: 600 }}>Linha {r.line}</div>
-                  <div style={{ fontSize: 12, color: '#555' }}>→ {r.destination || 'destino'}</div>
+                  <div>
+                    <div style={{ fontWeight: 600 }}>Linha {r.line}</div>
+                    <div style={{ fontSize: 12, color: '#555' }}>→ {r.destination || 'destino'}</div>
+                  </div>
+                  {r.arrival && <span style={{ fontSize: 13, color: '#007AFF', fontWeight: 600 }}>{r.arrival}</span>}
                 </div>
               ))}
             </div>
