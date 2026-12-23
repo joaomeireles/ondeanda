@@ -77,7 +77,6 @@ export default function Map3D() {
     };
   }, []);
 
-  // Toggle stops layer visibility
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.getLayer('all-stops-circle')) return;
@@ -133,7 +132,13 @@ export default function Map3D() {
       const patternId = selected.route_id || selected.line || selected.id;
       if (patternId) {
         try {
-          const url = `/api/pattern?id=${encodeURIComponent(patternId)}&source=${selected.source || ''}${selected.trip_id ? `&trip_id=${encodeURIComponent(selected.trip_id)}` : ''}`;
+          let url = `/api/pattern?id=${encodeURIComponent(patternId)}&source=${selected.source || ''}`;
+          if (selected.lat && selected.lon) {
+            url += `&lat=${selected.lat}&lon=${selected.lon}`;
+          }
+          if (selected.trip_id) {
+            url += `&trip_id=${encodeURIComponent(selected.trip_id)}`;
+          }
           const p = await fetch(url).then(r => r.json());
           if (p.coordinates && p.coordinates.length > 1) {
             coords = p.coordinates;
@@ -332,7 +337,6 @@ export default function Map3D() {
         }}>Porto</button>
       </div>
 
-      {/* Toggle stops layer */}
       <button onClick={() => setShowStops(s => !s)} style={{
         position: 'absolute',
         zIndex: 10,
