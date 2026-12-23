@@ -16,33 +16,41 @@ export default async function handler(req, res) {
     let coordinates = [];
     if (pattern.shape_id) {
       try {
-        const shapeRes = await fetch(`https://api.carrismetropolitana.pt/v2/shapes/${pattern.shape_id}`);
+        const shapeRes = await fetch(`https://api.carrismetropolitana.pt/v2/shapes/${encodeURIComponent(pattern.shape_id)}`);
         const shape = await shapeRes.json();
-        if (Array.isArray(shape)) {
-          coordinates = shape.map(p => [p.lon || p.longitude, p.lat || p.latitude]).filter(c => c[0] && c[1]);
+        if (shape.geojson?.geometry?.coordinates) {
+          coordinates = shape.geojson.geometry.coordinates;
+        } else if (Array.isArray(shape.points)) {
+          coordinates = shape.points.map(p => [p.lon || p.longitude, p.lat || p.latitude]).filter(c => c[0] && c[1]);
         }
       } catch (e) {}
     }
 
-    // Enrich stops with names (sample first few for speed)
-    const path = pattern.path || [];
-    const stopIds = [...new Set(path.map(p => p.stop_id).filter(Boolean))].slice(0, 30);
+    // Load stops once and map by id
     let stopMap = {};
-    if (stopIds.length) {
-      try {
-        const stopsRes = await fetch('https://api.carrismetropolitana.pt/v2/stops');
-        const stops = await stopsRes.json();
-        stopMap = Object.fromEntries((stops || []).map(s => [s.id, s.name || s.stop_name || s.id]));
-      } catch (e) {}
-    }
+    try {
+      const stopsRes = await fetch('https://api.carrismetropolitana.pt/v2/stops');
+      const stops = await stopsRes.json();
+      stopMap = Object.fromEntries((stops || []).map(s => [s.id, {
+        name: s.short_name || s.long_name || s.id,
+        lat: s.lat,
+        lon: s.lon
+      }]));
+    } catch (e) {}
 
-    const enrichedPath = path.map(p => ({
-      ...p,
-      stop_name: stopMap[p.stop_id] || p.stop_id
-    }));
+    const path = (pattern.path || []).map(p => {
+      const st = stopMap[p.stop_id] || {};
+      return {
+        stop_id: p.stop_id,
+        stop_sequence: p.stop_sequence,
+        stop_name: st.name || p.stop_id,
+        lat: st.lat,
+        lon: st.lon
+      };
+    }).filter(s => s.lat && s.lon);
 
-    const origin = enrichedPath[0]?.stop_name || pattern.long_name?.split(' - ')[0] || '';
-    const destination = enrichedPath[enrichedPath.length - 1]?.stop_name || pattern.headsign || '';
+    const origin = path[0]?.stop_name || pattern.long_name?.split(' - ')[0] || '';
+    const destination = path[path.length - 1]?.stop_name || pattern.headsign || '';
 
     res.status(200).json({
       id: pattern.id,
@@ -52,7 +60,7 @@ export default async function handler(req, res) {
       origin,
       destination,
       coordinates,
-      path: enrichedPath.slice(0, 40)
+      path
     });
   } catch (error) {
     console.error(error);
