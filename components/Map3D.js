@@ -125,7 +125,8 @@ export default function Map3D() {
       const patternId = selected.route_id || selected.line || selected.id;
       if (patternId) {
         try {
-          const p = await fetch(`/api/pattern?id=${encodeURIComponent(patternId)}&source=${selected.source || ''}`).then(r => r.json());
+          const url = `/api/pattern?id=${encodeURIComponent(patternId)}&source=${selected.source || ''}${selected.trip_id ? `&trip_id=${encodeURIComponent(selected.trip_id)}` : ''}`;
+          const p = await fetch(url).then(r => r.json());
           if (p.coordinates && p.coordinates.length > 1) {
             coords = p.coordinates;
           }
@@ -394,14 +395,24 @@ export default function Map3D() {
                   {nearestStop.arrival && <span> · horário previsto {nearestStop.arrival}</span>}
                 </div>
               )}
+              {details.note && (
+                <div style={{ fontSize: 11, color: '#888', marginBottom: 6, fontStyle: 'italic' }}>{details.note}</div>
+              )}
               <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>
                 Pontos azuis = paragens oficiais · linha cinza = já feito · cor = falta
               </div>
               <div style={{ fontSize: 13, maxHeight: 180, overflow: 'auto' }}>
                 {(details.path || []).slice(0, 20).map((s, i) => (
-                  <div key={i} style={{ padding: '3px 0', borderBottom: '1px solid #eee', display: 'flex', justifyContent: 'space-between' }}>
+                  <div key={i} style={{
+                    padding: '3px 0',
+                    borderBottom: '1px solid #eee',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    color: s.isPast ? '#aaa' : '#000',
+                    textDecoration: s.isPast ? 'line-through' : 'none'
+                  }}>
                     <span>{s.stop_name || s.stop_id}</span>
-                    {s.arrival && <span style={{ color: '#666', fontSize: 12 }}>{s.arrival}</span>}
+                    {s.arrival && <span style={{ color: s.isPast ? '#aaa' : '#666', fontSize: 12 }}>{s.arrival}</span>}
                   </div>
                 ))}
                 {(details.path || []).length > 20 && <div style={{ color: '#888', fontSize: 12 }}>... e mais paragens</div>}
