@@ -1,7 +1,7 @@
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -10,9 +10,9 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
-const createBusIcon = (line) => new L.DivIcon({
+const createBusIcon = (line, source) => new L.DivIcon({
   className: 'bus-icon',
-  html: `<div style="background:#007AFF;color:white;border-radius:18px;width:40px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;border:2px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.25);letter-spacing:-0.3px;">${line}</div>`,
+  html: `<div style="background:${source === 'carris' ? '#FF3B30' : '#007AFF'};color:white;border-radius:18px;width:40px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;border:2px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.25);letter-spacing:-0.3px;">${line}</div>`,
   iconSize: [40, 28],
   iconAnchor: [20, 14],
   popupAnchor: [0, -16]
@@ -27,10 +27,21 @@ export default function Map() {
   useEffect(() => {
     const fetchVehicles = async () => {
       try {
-        const endpoint = city === 'lisbon' ? '/api/lisbon' : '/api/porto';
-        const res = await fetch(endpoint);
-        const data = await res.json();
-        setVehicles(data);
+        if (city === 'lisbon') {
+          const [metroRes, carrisRes] = await Promise.all([
+            fetch('/api/lisbon').then(r => r.json()).catch(() => []),
+            fetch('/api/carris').then(r => r.json()).catch(() => [])
+          ]);
+          const combined = [
+            ...(metroRes || []).map(v => ({ ...v, source: 'metro' })),
+            ...(carrisRes || []).map(v => ({ ...v, source: 'carris' }))
+          ];
+          setVehicles(combined);
+        } else {
+          const res = await fetch('/api/porto');
+          const data = await res.json();
+          setVehicles(data || []);
+        }
       } catch (e) {
         console.error(e);
       }
@@ -104,9 +115,9 @@ export default function Map() {
         />
         {vehicles.map((v) => (
           <Marker
-            key={v.id || `${v.lat}-${v.lon}`}
+            key={v.id || `${v.lat}-${v.lon}-${v.source}`}
             position={[v.lat, v.lon]}
-            icon={createBusIcon(v.line)}
+            icon={createBusIcon(v.line, v.source)}
             eventHandlers={{
               click: () => {
                 setArrivals(null);
@@ -116,11 +127,14 @@ export default function Map() {
           >
             <Popup>
               <div style={{ minWidth: 200, fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
-                <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Linha {v.line}</div>
-                <div style={{ color: '#666', fontSize: 14, marginBottom: 8 }}>
-                  {v.status === 'STOPPED_AT' ? 'Parado' : v.status === 'IN_TRANSIT_TO' ? 'Em trânsito' : v.status} • {v.speed} km/h
+                <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>
+                  Linha {v.line}
+                  {v.source === 'carris' && <span style={{ fontSize: 12, color: '#FF3B30', marginLeft: 6 }}>Carris</span>}
                 </div>
-                {v.stop_id && (
+                <div style={{ color: '#666', fontSize: 14, marginBottom: 8 }}>
+                  {v.status === 'STOPPED_AT' ? 'Parado' : v.status === 'IN_TRANSIT_TO' ? 'Em trânsito' : v.status || 'Em movimento'} • {v.speed || 0} km/h
+                </div>
+                {v.stop_id && v.source !== 'carris' && (
                   <button 
                     onClick={() => loadArrivals(v.stop_id)} 
                     style={{ 
@@ -154,9 +168,6 @@ export default function Map() {
                       </div>
                     ))}
                   </div>
-                )}
-                {arrivals && arrivals.length === 0 && !loadingArrivals && (
-                  <div style={{ marginTop: 10, color: '#888', fontSize: 13 }}>Sem chegadas disponíveis</div>
                 )}
               </div>
             </Popup>
