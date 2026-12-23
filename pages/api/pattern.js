@@ -41,15 +41,14 @@ export default async function handler(req, res) {
             tripStops.sort((a, b) => a.seq - b.seq);
 
             if (tripStops.length) {
-              // Enrich with stop names/coords from the representative data
               const stopMap = Object.fromEntries((data.stops || []).map(s => [s.stop_id, s]));
               stops = tripStops.map(t => {
                 const st = stopMap[t.stop_id] || {};
                 return {
                   stop_id: t.stop_id,
                   stop_name: st.stop_name || t.stop_id,
-                  lat: st.lat,
-                  lon: st.lon,
+                  lat: st.lat || null,
+                  lon: st.lon || null,
                   arrival: t.arrival
                 };
               });
@@ -76,7 +75,7 @@ export default async function handler(req, res) {
           arrival: s.arrival,
           isPast
         };
-      }).filter(s => s.lat && s.lon);
+      });
 
       const origin = path[0]?.stop_name || '';
       const destination = path[path.length - 1]?.stop_name || '';
