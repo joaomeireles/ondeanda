@@ -6,8 +6,10 @@ export default function Map3D() {
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
   const markersRef = useRef({});
+  const routeLayersRef = useRef([]);
   const [city, setCity] = useState('lisbon');
   const [vehicles, setVehicles] = useState([]);
+  const [selected, setSelected] = useState(null);
 
   useEffect(() => {
     if (mapRef.current) return;
@@ -23,26 +25,6 @@ export default function Map3D() {
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-
-    map.on('load', () => {
-      // Try to add 3D buildings if the style supports it
-      if (!map.getLayer('3d-buildings')) {
-        map.addLayer({
-          id: '3d-buildings',
-          source: 'openmaptiles',
-          'source-layer': 'building',
-          type: 'fill-extrusion',
-          minzoom: 13,
-          paint: {
-            'fill-extrusion-color': '#aaa',
-            'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 16, ['get', 'height']],
-            'fill-extrusion-base': ['get', 'min_height'],
-            'fill-extrusion-opacity': 0.6
-          }
-        });
-      }
-    });
-
     mapRef.current = map;
 
     return () => {
@@ -55,20 +37,15 @@ export default function Map3D() {
     if (!mapRef.current) return;
     const center = city === 'lisbon' ? [-9.1393, 38.7223] : [-8.6291, 41.1579];
     mapRef.current.flyTo({ center, zoom: 13, pitch: 50, duration: 1500 });
+    setSelected(null);
   }, [city]);
 
   useEffect(() => {
     const fetchVehicles = async () => {
       try {
         if (city === 'lisbon') {
-          const [metro, carris] = await Promise.all([
-            fetch('/api/lisbon').then(r => r.json()).catch(() => []),
-            fetch('/api/carris').then(r => r.json()).catch(() => [])
-          ]);
-          setVehicles([
-            ...(metro || []).map(v => ({ ...v, source: 'metro' })),
-            ...(carris || []).map(v => ({ ...v, source: 'carris' }))
-          ]);
+          const data = await fetch('/api/carris').then(r => r.json()).catch(() => []);
+          setVehicles(data || []);
         } else {
           const data = await fetch('/api/porto').then(r => r.json()).catch(() => []);
           setVehicles(data || []);
@@ -82,20 +59,85 @@ export default function Map3D() {
     return () => clearInterval(id);
   }, [city]);
 
+  // Draw simple demo route when a vehicle is selected (past gray, future colored)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selected) {
+      // clear previous
+      routeLayersRef.current.forEach(id => {
+        if (map?.getLayer(id)) map.removeLayer(id);
+        if (map?.getSource(id)) map.removeSource(id);
+      });
+      routeLayersRef.current = [];
+      return;
+    }
+
+    // Fake a short past + future path around the bus for demo
+    const past = [
+      [selected.lon - 0.012, selected.lat - 0.008],
+      [selected.lon - 0.006, selected.lat - 0.004],
+      [selected.lon, selected.lat]
+    ];
+    const future = [
+      [selected.lon, selected.lat],
+      [selected.lon + 0.008, selected.lat + 0.006],
+      [selected.lon + 0.015, selected.lat + 0.010]
+    ];
+
+    const pastId = 'route-past';
+    const futureId = 'route-future';
+
+    // cleanup old
+    routeLayersRef.current.forEach(id => {
+      if (map.getLayer(id)) map.removeLayer(id);
+      if (map.getSource(id)) map.removeSource(id);
+    });
+
+    map.addSource(pastId, {
+      type: 'geojson',
+      data: { type: 'Feature', geometry: { type: 'LineString', coordinates: past } }
+    });
+    map.addLayer({
+      id: pastId,
+      type: 'line',
+      source: pastId,
+      paint: {
+        'line-color': '#888',
+        'line-width': 5,
+        'line-opacity': 0.45
+      }
+    });
+
+    map.addSource(futureId, {
+      type: 'geojson',
+      data: { type: 'Feature', geometry: { type: 'LineString', coordinates: future } }
+    });
+    map.addLayer({
+      id: futureId,
+      type: 'line',
+      source: futureId,
+      paint: {
+        'line-color': selected.source === 'carris' ? '#FF3B30' : '#007AFF',
+        'line-width': 6,
+        'line-opacity': 0.9
+      }
+    });
+
+    routeLayersRef.current = [pastId, futureId];
+  }, [selected]);
+
   useEffect(() => {
     if (!mapRef.current) return;
     const map = mapRef.current;
 
-    // Remove old markers
     Object.values(markersRef.current).forEach(m => m.remove());
     markersRef.current = {};
 
     vehicles.forEach(v => {
       if (!v.lat || !v.lon) return;
       const el = document.createElement('div');
-      el.className = 'bus-marker';
       el.style.cssText = `
-        background: ${v.source === 'carris' ? '#FF3B30' : '#007AFF'};
+        background: ${v.source === 'carris' ? '#FF3B30' : v.source === 'metropolitana' ? '#FF9500' : '#007AFF'};
         color: white;
         border-radius: 16px;
         padding: 4px 8px;
@@ -107,6 +149,7 @@ export default function Map3D() {
         cursor: pointer;
       `;
       el.textContent = v.line || '?';
+      el.onclick = () => setSelected(v);
 
       const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
         .setLngLat([v.lon, v.lat])
@@ -151,6 +194,22 @@ export default function Map3D() {
           fontSize: 15
         }}>Porto</button>
       </div>
+      {selected && (
+        <div style={{
+          position: 'absolute',
+          bottom: 24,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          background: 'rgba(0,0,0,0.75)',
+          color: 'white',
+          padding: '10px 16px',
+          borderRadius: 14,
+          fontSize: 14,
+          backdropFilter: 'blur(10px)'
+        }}>
+          Linha {selected.line} · toque noutro para mudar
+        </div>
+      )}
     </div>
   );
 }
