@@ -29,6 +29,40 @@ export default function Map3D() {
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
     mapRef.current = map;
 
+    map.on('load', async () => {
+      try {
+        const geo = await fetch('/api/stops').then(r => r.json());
+        if (!map.getSource('all-stops')) {
+          map.addSource('all-stops', { type: 'geojson', data: geo });
+          map.addLayer({
+            id: 'all-stops-circle',
+            type: 'circle',
+            source: 'all-stops',
+            minzoom: 13.5,
+            paint: {
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 13.5, 2.5, 16, 5],
+              'circle-color': '#007AFF',
+              'circle-opacity': 0.75,
+              'circle-stroke-width': 1,
+              'circle-stroke-color': '#fff'
+            }
+          });
+          map.on('click', 'all-stops-circle', (e) => {
+            const f = e.features?.[0];
+            if (!f) return;
+            new maplibregl.Popup()
+              .setLngLat(e.lngLat)
+              .setText(f.properties.name || f.properties.id)
+              .addTo(map);
+          });
+          map.on('mouseenter', 'all-stops-circle', () => { map.getCanvas().style.cursor = 'pointer'; });
+          map.on('mouseleave', 'all-stops-circle', () => { map.getCanvas().style.cursor = ''; });
+        }
+      } catch (e) {
+        console.error('stops layer failed', e);
+      }
+    });
+
     return () => {
       map.remove();
       mapRef.current = null;
@@ -90,7 +124,6 @@ export default function Map3D() {
       }
       setDetails(info);
 
-      // Clear previous stops
       stopMarkersRef.current.forEach(m => m.remove());
       stopMarkersRef.current = [];
 
@@ -157,7 +190,6 @@ export default function Map3D() {
 
       routeLayersRef.current = [pastId, futureId].filter(id => map.getLayer(id));
 
-      // Draw stop markers at real coordinates
       if (info?.path) {
         info.path.forEach(s => {
           if (!s.lat || !s.lon) return;
@@ -276,7 +308,7 @@ export default function Map3D() {
                 <strong>{details.origin || '—'}</strong> → <strong>{details.destination || details.headsign || '—'}</strong>
               </div>
               <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>
-                Pontos azuis = paragens reais · linha cinza = já feito · cor = falta
+                Pontos azuis = paragens oficiais · linha cinza = já feito · cor = falta
               </div>
               <div style={{ fontSize: 13, maxHeight: 180, overflow: 'auto' }}>
                 {(details.path || []).slice(0, 15).map((s, i) => (
