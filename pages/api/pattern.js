@@ -1,4 +1,5 @@
 import carrisData from '../../lib/carris-data.json';
+import liveSchedules from '../../lib/live-trip-schedules.json';
 
 export default async function handler(req, res) {
   const { id, source, trip_id } = req.query;
@@ -14,50 +15,10 @@ export default async function handler(req, res) {
       let stops = data.stops || [];
       let note = 'Horários de um serviço representativo.';
 
-      // If trip_id provided, try to extract the real schedule from GTFS
-      if (trip_id) {
-        try {
-          const gtfsRes = await fetch('https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS');
-          if (gtfsRes.ok) {
-            const buffer = await gtfsRes.arrayBuffer();
-            const JSZip = (await import('jszip')).default;
-            const zip = await JSZip.loadAsync(buffer);
-            const stopTimesText = await zip.file('stop_times.txt').async('string');
-            const lines = stopTimesText.trim().split('\n');
-            const header = lines[0].split(',').map(h => h.trim());
-            const idx = Object.fromEntries(header.map((h, i) => [h, i]));
-
-            const tripStops = [];
-            for (let i = 1; i < lines.length; i++) {
-              const p = lines[i].split(',');
-              if (p[idx['trip_id']]?.trim() === trip_id) {
-                tripStops.push({
-                  seq: parseInt(p[idx['stop_sequence']]),
-                  stop_id: p[idx['stop_id']].trim(),
-                  arrival: p[idx['arrival_time']].trim()
-                });
-              }
-            }
-            tripStops.sort((a, b) => a.seq - b.seq);
-
-            if (tripStops.length) {
-              const stopMap = Object.fromEntries((data.stops || []).map(s => [s.stop_id, s]));
-              stops = tripStops.map(t => {
-                const st = stopMap[t.stop_id] || {};
-                return {
-                  stop_id: t.stop_id,
-                  stop_name: st.stop_name || t.stop_id,
-                  lat: st.lat || null,
-                  lon: st.lon || null,
-                  arrival: t.arrival
-                };
-              });
-              note = 'Horários da viagem atual.';
-            }
-          }
-        } catch (e) {
-          console.error('Trip lookup failed', e);
-        }
+      // Use pre-extracted live trip schedule if available
+      if (trip_id && liveSchedules[trip_id]) {
+        stops = liveSchedules[trip_id];
+        note = 'Horários da viagem atual.';
       }
 
       const path = stops.map(s => {
