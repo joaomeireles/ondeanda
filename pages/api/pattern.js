@@ -1,4 +1,5 @@
 import carrisData from '../../lib/carris-data.json';
+import liveSchedules from '../../lib/live-trip-schedules.json';
 
 export default async function handler(req, res) {
   const { id, source, trip_id } = req.query;
@@ -11,20 +12,13 @@ export default async function handler(req, res) {
       const now = new Date();
       const nowMin = now.getHours() * 60 + now.getMinutes();
 
-      // If trip_id provided, try to get the specific schedule
+      // Prefer the actual trip schedule if available
       let stops = data.stops || [];
       let note = 'Horários de um serviço representativo.';
 
-      if (trip_id) {
-        // For now, filter the representative schedule to only show upcoming times
-        // A full trip lookup would require the complete stop_times file
-        stops = stops.filter(s => {
-          if (!s.arrival) return true;
-          const [h, m] = s.arrival.split(':').map(Number);
-          const arrMin = h * 60 + m;
-          return arrMin >= nowMin - 10; // keep recent and future
-        });
-        note = 'Horários filtrados para a hora atual. O autocarro pode ter um horário ligeiramente diferente.';
+      if (trip_id && liveSchedules[trip_id]) {
+        stops = liveSchedules[trip_id];
+        note = 'Horários da viagem atual.';
       }
 
       const path = stops.map(s => {
