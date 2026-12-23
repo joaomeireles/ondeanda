@@ -16,15 +16,43 @@ export default function Map3D() {
 
     const map = new maplibregl.Map({
       container: mapContainer.current,
-      style: 'https://demotiles.maplibre.org/style.json',
+      style: 'https://tiles.openfreemap.org/styles/liberty',
       center: city === 'lisbon' ? [-9.1393, 38.7223] : [-8.6291, 41.1579],
-      zoom: 13,
-      pitch: 50,
-      bearing: -20,
+      zoom: 14,
+      pitch: 55,
+      bearing: -15,
       antialias: true
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+
+    map.on('load', () => {
+      // Add 3D buildings
+      if (!map.getLayer('3d-buildings')) {
+        map.addLayer({
+          id: '3d-buildings',
+          source: 'openmaptiles',
+          'source-layer': 'building',
+          type: 'fill-extrusion',
+          minzoom: 13,
+          filter: ['!=', ['get', 'hide_3d'], true],
+          paint: {
+            'fill-extrusion-color': [
+              'interpolate', ['linear'], ['get', 'render_height'],
+              0, '#e0e0e0', 50, '#c0c0c0', 100, '#a0a0a0'
+            ],
+            'fill-extrusion-height': [
+              'interpolate', ['linear'], ['zoom'],
+              13, 0,
+              16, ['get', 'render_height']
+            ],
+            'fill-extrusion-base': ['get', 'render_min_height'],
+            'fill-extrusion-opacity': 0.75
+          }
+        });
+      }
+    });
+
     mapRef.current = map;
 
     return () => {
@@ -36,7 +64,7 @@ export default function Map3D() {
   useEffect(() => {
     if (!mapRef.current) return;
     const center = city === 'lisbon' ? [-9.1393, 38.7223] : [-8.6291, 41.1579];
-    mapRef.current.flyTo({ center, zoom: 13, pitch: 50, duration: 1500 });
+    mapRef.current.flyTo({ center, zoom: 14, pitch: 55, duration: 1500 });
     setSelected(null);
   }, [city]);
 
@@ -72,7 +100,6 @@ export default function Map3D() {
 
     const drawRoute = async () => {
       let coords = [];
-      // Try real pattern for Metropolitana
       if (selected.source === 'metropolitana' && selected.route_id) {
         try {
           const p = await fetch(`/api/pattern?id=${encodeURIComponent(selected.route_id)}`).then(r => r.json());
@@ -82,7 +109,6 @@ export default function Map3D() {
         } catch (e) {}
       }
 
-      // Fallback demo path
       if (!coords.length) {
         coords = [
           [selected.lon - 0.012, selected.lat - 0.008],
@@ -93,7 +119,6 @@ export default function Map3D() {
         ];
       }
 
-      // Split near current position
       const current = [selected.lon, selected.lat];
       let splitIdx = 0;
       let minDist = Infinity;
@@ -122,7 +147,8 @@ export default function Map3D() {
           id: pastId,
           type: 'line',
           source: pastId,
-          paint: { 'line-color': '#888', 'line-width': 5, 'line-opacity': 0.4 }
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#888', 'line-width': 7, 'line-opacity': 0.5 }
         });
       }
 
@@ -135,10 +161,11 @@ export default function Map3D() {
           id: futureId,
           type: 'line',
           source: futureId,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': selected.source === 'carris' ? '#FF3B30' : '#FF9500',
-            'line-width': 6,
-            'line-opacity': 0.9
+            'line-width': 8,
+            'line-opacity': 0.95
           }
         });
       }
