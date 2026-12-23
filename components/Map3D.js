@@ -10,6 +10,7 @@ export default function Map3D() {
   const [city, setCity] = useState('lisbon');
   const [vehicles, setVehicles] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [details, setDetails] = useState(null);
 
   useEffect(() => {
     if (mapRef.current) return;
@@ -38,6 +39,7 @@ export default function Map3D() {
     const center = city === 'lisbon' ? [-9.1393, 38.7223] : [-8.6291, 41.1579];
     mapRef.current.flyTo({ center, zoom: 13.5, pitch: 40, duration: 1500 });
     setSelected(null);
+    setDetails(null);
   }, [city]);
 
   useEffect(() => {
@@ -67,19 +69,23 @@ export default function Map3D() {
         if (map?.getSource(id)) map.removeSource(id);
       });
       routeLayersRef.current = [];
+      setDetails(null);
       return;
     }
 
     const drawRoute = async () => {
       let coords = [];
+      let info = null;
       if (selected.source === 'metropolitana' && selected.route_id) {
         try {
           const p = await fetch(`/api/pattern?id=${encodeURIComponent(selected.route_id)}`).then(r => r.json());
           if (p.coordinates && p.coordinates.length > 1) {
             coords = p.coordinates;
           }
+          info = p;
         } catch (e) {}
       }
+      setDetails(info);
 
       if (!coords.length) {
         coords = [
@@ -216,20 +222,46 @@ export default function Map3D() {
           fontSize: 15
         }}>Porto</button>
       </div>
+
       {selected && (
         <div style={{
           position: 'absolute',
-          bottom: 24,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          background: 'rgba(0,0,0,0.75)',
-          color: 'white',
-          padding: '10px 16px',
-          borderRadius: 14,
-          fontSize: 14,
-          backdropFilter: 'blur(10px)'
+          bottom: 20,
+          left: 12,
+          right: 12,
+          background: 'rgba(255,255,255,0.96)',
+          backdropFilter: 'blur(20px)',
+          borderRadius: 18,
+          padding: '14px 16px',
+          boxShadow: '0 8px 30px rgba(0,0,0,0.2)',
+          maxHeight: '42vh',
+          overflow: 'auto',
+          fontSize: 14
         }}>
-          Linha {selected.line} · cinza = já feito · cor = falta
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <strong style={{ fontSize: 17 }}>Linha {selected.line}</strong>
+            <button onClick={() => setSelected(null)} style={{ border: 'none', background: 'none', fontSize: 18, cursor: 'pointer' }}>×</button>
+          </div>
+          {details ? (
+            <>
+              <div style={{ marginBottom: 6, color: '#333' }}>
+                <strong>{details.origin || '—'}</strong> → <strong>{details.destination || details.headsign || '—'}</strong>
+              </div>
+              <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>
+                Cinza = já percorrido · cor = ainda falta · atraso estimado: ~2-5 min (demo)
+              </div>
+              <div style={{ fontSize: 13, maxHeight: 180, overflow: 'auto' }}>
+                {(details.path || []).slice(0, 12).map((s, i) => (
+                  <div key={i} style={{ padding: '3px 0', borderBottom: '1px solid #eee' }}>
+                    {s.stop_name || s.stop_id}
+                  </div>
+                ))}
+                {(details.path || []).length > 12 && <div style={{ color: '#888', fontSize: 12 }}>... e mais paragens</div>}
+              </div>
+            </>
+          ) : (
+            <div style={{ color: '#666' }}>A carregar rota…</div>
+          )}
         </div>
       )}
     </div>
