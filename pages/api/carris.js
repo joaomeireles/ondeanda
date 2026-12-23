@@ -53,7 +53,6 @@ export default async function handler(req, res) {
         if (!v || !v.position) return null;
         const pos = v.position;
         const routeId = v.trip?.routeId || '';
-        // Prefer public number (736, 727, 720…)
         let line = ROUTE_MAP[routeId] || '';
         if (!line) {
           const numMatch = String(routeId).match(/(\d+)/);
@@ -76,7 +75,7 @@ export default async function handler(req, res) {
       console.error('Carris feed failed', e);
     }
 
-    // Carris Metropolitana (4-digit public line_id)
+    // Carris Metropolitana — pass full pattern_id so /api/pattern can resolve the shape
     let metroVehicles = [];
     try {
       const metroRes = await fetch('https://api.carrismetropolitana.pt/v2/vehicles');
@@ -86,7 +85,7 @@ export default async function handler(req, res) {
         lat: v.lat || v.latitude,
         lon: v.lon || v.longitude,
         line: String(v.line_id || '').replace(/[^0-9]/g, '') || '?',
-        route_id: v.line_id || v.route_id,
+        route_id: v.pattern_id || v.route_id || v.line_id,
         speed: v.speed || 0,
         bearing: v.bearing || 0,
         source: 'metropolitana'
