@@ -1,9 +1,8 @@
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 
-// Fix Leaflet icons
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
@@ -11,59 +10,110 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
-const busIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
+const createBusIcon = (line) => new L.DivIcon({
+  className: 'bus-icon',
+  html: `<div style="background:#0066cc;color:white;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:11px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.4);">${line}</div>`,
+  iconSize: [36, 36],
+  iconAnchor: [18, 18],
+  popupAnchor: [0, -18]
 });
+
+function AnimatedMarkers({ vehicles }) {
+  const map = useMap();
+  const markersRef = useRef({});
+
+  useEffect(() => {
+    vehicles.forEach(v => {
+      const key = v.id || `${v.lat}-${v.lon}`;
+      if (markersRef.current[key]) {
+        const marker = markersRef.current[key];
+        const newPos = [v.lat, v.lon];
+        marker.setLatLng(newPos);
+        if (v.bearing) marker.setRotationAngle && marker.setRotationAngle(v.bearing);
+      }
+    });
+  }, [vehicles]);
+
+  return null;
+}
 
 export default function Map() {
   const [vehicles, setVehicles] = useState([]);
   const [city, setCity] = useState('lisbon');
+  const [arrivals, setArrivals] = useState(null);
+  const [loadingArrivals, setLoadingArrivals] = useState(false);
 
   useEffect(() => {
     const fetchVehicles = async () => {
       try {
-        let data = [];
-        if (city === 'lisbon') {
-          const res = await fetch('/api/lisbon');
-          data = await res.json();
-        } else {
-          const res = await fetch('/api/porto');
-          data = await res.json();
-        }
+        const endpoint = city === 'lisbon' ? '/api/lisbon' : '/api/porto';
+        const res = await fetch(endpoint);
+        const data = await res.json();
         setVehicles(data);
       } catch (e) {
         console.error(e);
       }
     };
     fetchVehicles();
-    const interval = setInterval(fetchVehicles, 15000);
+    const interval = setInterval(fetchVehicles, 8000);
     return () => clearInterval(interval);
   }, [city]);
+
+  const loadArrivals = async (stop_id) => {
+    if (!stop_id) return;
+    setLoadingArrivals(true);
+    try {
+      const res = await fetch(`/api/arrivals?stop_id=${stop_id}`);
+      const data = await res.json();
+      setArrivals(data);
+    } catch (e) {
+      setArrivals([]);
+    }
+    setLoadingArrivals(false);
+  };
 
   const center = city === 'lisbon' ? [38.7223, -9.1393] : [41.1579, -8.6291];
 
   return (
     <>
       <div style={{ position: 'absolute', zIndex: 1000, top: 50, left: 10 }}>
-        <button onClick={() => setCity('lisbon')} style={{ margin: 5, padding: 10 }}>Lisboa</button>
-        <button onClick={() => setCity('porto')} style={{ margin: 5, padding: 10 }}>Porto</button>
+        <button onClick={() => setCity('lisbon')} style={{ margin: 5, padding: '8px 16px', background: city === 'lisbon' ? '#0066cc' : '#333', color: 'white', border: 'none', borderRadius: 4 }}>Lisboa</button>
+        <button onClick={() => setCity('porto')} style={{ margin: 5, padding: '8px 16px', background: city === 'porto' ? '#0066cc' : '#333', color: 'white', border: 'none', borderRadius: 4 }}>Porto</button>
       </div>
       <MapContainer center={center} zoom={12} style={{ height: '100vh', width: '100%' }}>
         <TileLayer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution='&copy; OpenStreetMap contributors'
         />
-        {vehicles.map((v, i) => (
-          <Marker key={i} position={[v.lat, v.lon]} icon={busIcon}>
+        <AnimatedMarkers vehicles={vehicles} />
+        {vehicles.map((v) => (
+          <Marker
+            key={v.id || `${v.lat}-${v.lon}`}
+            position={[v.lat, v.lon]}
+            icon={createBusIcon(v.line)}
+            eventHandlers={{
+              click: () => {
+                setArrivals(null);
+                if (v.stop_id) loadArrivals(v.stop_id);
+              }
+            }}
+          >
             <Popup>
-              {v.route || 'Vehicle'} - {v.line || ''}<br />
-              Speed: {v.speed || 'N/A'}<br />
-              Status: {v.status || ''}
+              <strong>Linha {v.line}</strong><br />
+              Estado: {v.status}<br />
+              Velocidade: {v.speed} km/h<br />
+              {v.stop_id && <button onClick={() => loadArrivals(v.stop_id)} style={{ marginTop: 8 }}>Ver chegadas nesta paragem</button>}
+              {loadingArrivals && <div>A carregar...</div>}
+              {arrivals && arrivals.length > 0 && (
+                <div style={{ marginTop: 10, maxHeight: 200, overflow: 'auto' }}>
+                  <strong>Próximas chegadas:</strong>
+                  {arrivals.map((a, i) => (
+                    <div key={i} style={{ fontSize: 13, margin: '4px 0' }}>
+                      Linha {a.line} — {a.estimated ? new Date(a.estimated).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) : 'N/A'}
+                    </div>
+                  ))}
+                </div>
+              )}
             </Popup>
           </Marker>
         ))}
