@@ -2,7 +2,7 @@ import carrisData from '../../lib/carris-data.json';
 import liveSchedules from '../../lib/live-trip-schedules.json';
 
 export default async function handler(req, res) {
-  const { id, source, trip_id } = req.query;
+  const { id, source, trip_id, lat, lon } = req.query;
   if (!id) return res.status(400).json({ error: 'id required' });
 
   // Carris: use local extracted shapes + enriched stop sequences
@@ -15,8 +15,41 @@ export default async function handler(req, res) {
       let stops = data.stops || [];
       let note = 'Horários de um serviço representativo.';
 
-      // Use pre-extracted live trip schedule if available
-      if (trip_id && liveSchedules[trip_id]) {
+      // Find the best matching trip by vehicle position
+      if (lat && lon) {
+        const vLat = parseFloat(lat);
+        const vLon = parseFloat(lon);
+        let bestTrip = null;
+        let bestDist = Infinity;
+
+        // Look through all live trips for this route
+        const routePrefix = id.split('_')[0];
+        for (const [tid, tripStops] of Object.entries(liveSchedules)) {
+          if (!tid.includes(routePrefix)) continue;
+          if (!tripStops || !tripStops.length) continue;
+
+          // Find nearest stop in this trip to the vehicle
+          let nearest = null;
+          let minD = Infinity;
+          for (const s of tripStops) {
+            if (!s.lat || !s.lon) continue;
+            const d = Math.hypot(s.lon - vLon, s.lat - vLat);
+            if (d < minD) {
+              minD = d;
+              nearest = s;
+            }
+          }
+          if (nearest && minD < bestDist) {
+            bestDist = minD;
+            bestTrip = tripStops;
+          }
+        }
+
+        if (bestTrip) {
+          stops = bestTrip;
+          note = 'Horários da viagem atual (por posição).';
+        }
+      } else if (trip_id && liveSchedules[trip_id]) {
         stops = liveSchedules[trip_id];
         note = 'Horários da viagem atual.';
       }
