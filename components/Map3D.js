@@ -114,7 +114,6 @@ export default function Map3D() {
       let coords = [];
       let info = null;
 
-      // Always try the pattern endpoint for both sources
       const patternId = selected.route_id || selected.line || selected.id;
       if (patternId) {
         try {
@@ -130,7 +129,6 @@ export default function Map3D() {
       stopMarkersRef.current.forEach(m => m.remove());
       stopMarkersRef.current = [];
 
-      // Only use fake fallback if nothing real was returned
       if (!coords.length) {
         coords = [
           [selected.lon - 0.012, selected.lat - 0.008],
@@ -194,7 +192,6 @@ export default function Map3D() {
 
       routeLayersRef.current = [pastId, futureId].filter(id => map.getLayer(id));
 
-      // Draw stop markers from the real path
       if (info?.path) {
         info.path.forEach(s => {
           if (!s.lat || !s.lon) return;
@@ -251,6 +248,24 @@ export default function Map3D() {
       markersRef.current[v.id || `${v.lat}-${v.lon}`] = marker;
     });
   }, [vehicles]);
+
+  // Simple delay estimate: how far along the route vs scheduled time of nearest stop
+  const getDelayInfo = () => {
+    if (!details?.path || !selected) return null;
+    const path = details.path;
+    if (!path.length) return null;
+    // Find nearest stop by distance
+    let nearest = path[0];
+    let minD = Infinity;
+    path.forEach(s => {
+      if (!s.lat || !s.lon) return;
+      const d = Math.hypot(s.lon - selected.lon, s.lat - selected.lat);
+      if (d < minD) { minD = d; nearest = s; }
+    });
+    return nearest;
+  };
+
+  const nearestStop = getDelayInfo();
 
   return (
     <div style={{ height: '100vh', width: '100%', position: 'relative' }}>
@@ -312,16 +327,23 @@ export default function Map3D() {
               <div style={{ marginBottom: 6, color: '#333' }}>
                 <strong>{details.origin || '—'}</strong> → <strong>{details.destination || details.headsign || '—'}</strong>
               </div>
+              {nearestStop && nearestStop.arrival && (
+                <div style={{ fontSize: 13, color: '#333', marginBottom: 6 }}>
+                  Próxima paragem estimada: <strong>{nearestStop.stop_name}</strong>
+                  {nearestStop.arrival && <span> · horário previsto {nearestStop.arrival}</span>}
+                </div>
+              )}
               <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>
                 Pontos azuis = paragens oficiais · linha cinza = já feito · cor = falta
               </div>
               <div style={{ fontSize: 13, maxHeight: 180, overflow: 'auto' }}>
-                {(details.path || []).slice(0, 15).map((s, i) => (
-                  <div key={i} style={{ padding: '3px 0', borderBottom: '1px solid #eee' }}>
-                    {s.stop_name || s.stop_id}
+                {(details.path || []).slice(0, 20).map((s, i) => (
+                  <div key={i} style={{ padding: '3px 0', borderBottom: '1px solid #eee', display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{s.stop_name || s.stop_id}</span>
+                    {s.arrival && <span style={{ color: '#666', fontSize: 12 }}>{s.arrival}</span>}
                   </div>
                 ))}
-                {(details.path || []).length > 15 && <div style={{ color: '#888', fontSize: 12 }}>... e mais paragens</div>}
+                {(details.path || []).length > 20 && <div style={{ color: '#888', fontSize: 12 }}>... e mais paragens</div>}
               </div>
             </>
           ) : (
