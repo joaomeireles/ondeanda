@@ -1,47 +1,18 @@
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 
-// Cache route mapping for 1 hour
-let routeCache = null;
-let routeCacheTime = 0;
-
-async function getRouteMap() {
-  const now = Date.now();
-  if (routeCache && now - routeCacheTime < 3600000) return routeCache;
-  try {
-    const res = await fetch('https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS');
-    const buf = await res.arrayBuffer();
-    // We only need routes.txt — but zip is large. Use a lighter approach: fetch known pattern or parse if small.
-    // Fallback: parse from a dedicated lightweight endpoint if available; for now keep simple mapping via short fetch of routes only when possible.
-    // Practical: use the public short names by parsing the feed itself is not enough, so we hardcode a small refresh from routes or use line from trip.
-  } catch (e) {}
-  return routeCache || {};
-}
+// Internal route_id -> public short_name (from official GTFS routes.txt)
+const ROUTE_MAP = {
+  "199_1": "736", "199_0": "736", "199_3": "736",
+  "103_1": "727", "103_0": "727", "103_2": "727", "103_3": "727", "103_4": "727", "103_5": "727",
+  "192_1": "774", "192_0": "774",
+  "150_0": "758",
+  "143_1": "720", "143_0": "720",
+  "171_0": "760", "171_1": "760", "171_2": "760", "171_3": "760", "171_4": "760",
+  "114_0": "742"
+};
 
 export default async function handler(req, res) {
   try {
-    // Build / refresh route_id -> short_name map
-    let routeMap = {};
-    try {
-      const routesRes = await fetch('https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS/routes.txt');
-      if (routesRes.ok) {
-        const text = await routesRes.text();
-        const lines = text.trim().split('\n');
-        if (lines.length > 1) {
-          const header = lines[0].split(',');
-          const idIdx = header.indexOf('route_id');
-          const shortIdx = header.indexOf('route_short_name');
-          for (let i = 1; i < lines.length; i++) {
-            const p = lines[i].split(',');
-            if (p.length > Math.max(idIdx, shortIdx) && p[idIdx] && p[shortIdx]) {
-              routeMap[p[idIdx]] = p[shortIdx];
-            }
-          }
-        }
-      }
-    } catch (e) {
-      console.error('routes.txt fetch failed', e);
-    }
-
     // Official Carris GTFS-RT
     let carrisVehicles = [];
     try {
@@ -53,8 +24,8 @@ export default async function handler(req, res) {
         if (!v || !v.position) return null;
         const pos = v.position;
         const routeId = v.trip?.routeId || '';
-        // Prefer public short name (736, 727…) over internal id (199_1, 103_1…)
-        let line = routeMap[routeId] || '';
+        // Prefer public number (736, 727, 720…)
+        let line = ROUTE_MAP[routeId] || '';
         if (!line) {
           const numMatch = String(routeId).match(/(\d+)/);
           line = numMatch ? numMatch[1] : (v.vehicle?.label || '?');
@@ -76,7 +47,7 @@ export default async function handler(req, res) {
       console.error('Carris feed failed', e);
     }
 
-    // Carris Metropolitana (already uses public 4-digit line_id)
+    // Carris Metropolitana (4-digit public line_id)
     let metroVehicles = [];
     try {
       const metroRes = await fetch('https://api.carrismetropolitana.pt/v2/vehicles');
