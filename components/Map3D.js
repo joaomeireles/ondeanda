@@ -170,6 +170,7 @@ export default function Map3D() {
         if (d < minDist) { minDist = d; splitIdx = i; }
       });
 
+      // past = already done (gray), future = remaining (color)
       const past = coords.slice(0, splitIdx + 1);
       const future = coords.slice(splitIdx);
 
@@ -193,7 +194,7 @@ export default function Map3D() {
           type: 'line',
           source: pastId,
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#666', 'line-width': 5, 'line-opacity': 0.5 }
+          paint: { 'line-color': '#888', 'line-width': 4, 'line-opacity': 0.45 }
         });
       }
 
@@ -210,7 +211,7 @@ export default function Map3D() {
           paint: {
             'line-color': lineColor,
             'line-width': 6,
-            'line-opacity': 0.9
+            'line-opacity': 0.95
           }
         });
       }
