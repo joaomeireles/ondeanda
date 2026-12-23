@@ -5,7 +5,6 @@ export default async function handler(req, res) {
   const { id, source, trip_id, lat, lon } = req.query;
   if (!id) return res.status(400).json({ error: 'id required' });
 
-  // Carris: use local extracted shapes + enriched stop sequences
   if (source === 'carris' || (String(id).includes('_') && !String(id).startsWith('['))) {
     const data = carrisData[id] || carrisData[id.split('_')[0] + '_0'];
     if (data && data.coordinates && data.coordinates.length > 1) {
@@ -15,32 +14,32 @@ export default async function handler(req, res) {
       let stops = data.stops || [];
       let note = 'Horários de um serviço representativo.';
 
-      // Find the best matching trip by vehicle position
       if (lat && lon) {
         const vLat = parseFloat(lat);
         const vLon = parseFloat(lon);
         let bestTrip = null;
-        let bestDist = Infinity;
+        let bestScore = Infinity;
 
-        // Look through all live trips for this route
         const routePrefix = id.split('_')[0];
         for (const [tid, tripStops] of Object.entries(liveSchedules)) {
-          if (!tid.includes(routePrefix)) continue;
-          if (!tripStops || !tripStops.length) continue;
+          if (!tid.includes(routePrefix) || !tripStops?.length) continue;
 
-          // Find nearest stop in this trip to the vehicle
-          let nearest = null;
-          let minD = Infinity;
+          // Score by nearest stop that is still upcoming
+          let nearestUpcoming = null;
+          let minDist = Infinity;
           for (const s of tripStops) {
-            if (!s.lat || !s.lon) continue;
+            if (!s.lat || !s.lon || !s.arrival) continue;
+            const [h, m] = s.arrival.split(':').map(Number);
+            const arrMin = h * 60 + m;
+            if (arrMin < nowMin - 10) continue; // skip past stops
             const d = Math.hypot(s.lon - vLon, s.lat - vLat);
-            if (d < minD) {
-              minD = d;
-              nearest = s;
+            if (d < minDist) {
+              minDist = d;
+              nearestUpcoming = s;
             }
           }
-          if (nearest && minD < bestDist) {
-            bestDist = minD;
+          if (nearestUpcoming && minDist < bestScore) {
+            bestScore = minDist;
             bestTrip = tripStops;
           }
         }
@@ -86,7 +85,7 @@ export default async function handler(req, res) {
     }
   }
 
-  // Metropolitana
+  // Metropolitana fallback
   let shortId = String(id);
   const m = shortId.match(/(\d+_\d+_\d+)$/);
   if (m) shortId = m[1];
@@ -97,9 +96,7 @@ export default async function handler(req, res) {
 
   try {
     const response = await fetch(`https://api.carrismetropolitana.pt/v2/patterns/${encodeURIComponent(shortId)}`);
-    if (!response.ok) {
-      return res.status(404).json({ error: 'Pattern not found', shortId });
-    }
+    if (!response.ok) return res.status(404).json({ error: 'Pattern not found' });
     const data = await response.json();
     const pattern = Array.isArray(data) ? data[0] : data;
     if (!pattern) return res.status(404).json({ error: 'Pattern not found' });
@@ -109,11 +106,7 @@ export default async function handler(req, res) {
       try {
         const shapeRes = await fetch(`https://api.carrismetropolitana.pt/v2/shapes/${encodeURIComponent(pattern.shape_id)}`);
         const shape = await shapeRes.json();
-        if (shape.geojson?.geometry?.coordinates) {
-          coordinates = shape.geojson.geometry.coordinates;
-        } else if (Array.isArray(shape.points)) {
-          coordinates = shape.points.map(p => [p.lon || p.longitude, p.lat || p.latitude]).filter(c => c[0] && c[1]);
-        }
+        if (shape.geojson?.geometry?.coordinates) coordinates = shape.geojson.geometry.coordinates;
       } catch (e) {}
     }
 
@@ -121,43 +114,25 @@ export default async function handler(req, res) {
     try {
       const stopsRes = await fetch('https://api.carrismetropolitana.pt/v2/stops');
       const stops = await stopsRes.json();
-      stopMap = Object.fromEntries((stops || []).map(s => [s.id, {
-        name: s.short_name || s.long_name || s.id,
-        lat: s.lat,
-        lon: s.lon
-      }]));
+      stopMap = Object.fromEntries((stops || []).map(s => [s.id, { name: s.short_name || s.long_name || s.id, lat: s.lat, lon: s.lon }]));
     } catch (e) {}
 
     const path = (pattern.path || []).map(p => {
       const st = stopMap[p.stop_id] || {};
-      return {
-        stop_id: p.stop_id,
-        stop_sequence: p.stop_sequence,
-        stop_name: st.name || p.stop_id,
-        lat: st.lat,
-        lon: st.lon
-      };
+      return { stop_id: p.stop_id, stop_name: st.name || p.stop_id, lat: st.lat, lon: st.lon };
     }).filter(s => s.lat && s.lon);
 
-    if (!coordinates.length && path.length > 1) {
-      coordinates = path.map(s => [s.lon, s.lat]);
-    }
-
-    const origin = path[0]?.stop_name || pattern.long_name?.split(' - ')[0] || '';
-    const destination = path[path.length - 1]?.stop_name || pattern.headsign || '';
+    if (!coordinates.length && path.length > 1) coordinates = path.map(s => [s.lon, s.lat]);
 
     res.status(200).json({
       id: pattern.id,
-      line_id: pattern.line_id,
-      headsign: pattern.headsign,
-      long_name: pattern.long_name,
-      origin,
-      destination,
+      source: 'metropolitana',
       coordinates,
+      origin: path[0]?.stop_name || '',
+      destination: path[path.length - 1]?.stop_name || pattern.headsign || '',
       path
     });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ error: 'Failed to fetch pattern' });
   }
 }
