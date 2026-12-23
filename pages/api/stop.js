@@ -1,8 +1,13 @@
 import carrisData from '../../lib/carris-data.json';
+import liveSchedules from '../../lib/live-trip-schedules.json';
+import metroSchedules from '../../lib/metro-live-schedules.json';
 
 export default async function handler(req, res) {
   const { id, source } = req.query;
   if (!id) return res.status(400).json({ error: 'id required' });
+
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
 
   // Try Metropolitana first
   try {
@@ -10,55 +15,59 @@ export default async function handler(req, res) {
     const stops = await stopsRes.json();
     const stop = (stops || []).find(s => s.id === id);
     if (stop) {
-      const patternIds = stop.pattern_ids || [];
       const results = [];
 
-      for (const pid of patternIds.slice(0, 8)) {
-        try {
-          const pRes = await fetch(`https://api.carrismetropolitana.pt/v2/patterns/${pid}`);
-          const pData = await pRes.json();
-          const pattern = Array.isArray(pData) ? pData[0] : pData;
-          if (!pattern) continue;
+      // Find upcoming trips that stop here
+      for (const [tid, tripStops] of Object.entries(metroSchedules)) {
+        const stopEntry = tripStops.find(s => s.stop_id === id);
+        if (!stopEntry || !stopEntry.arrival) continue;
+        const [h, m] = stopEntry.arrival.split(':').map(Number);
+        const arrMin = h * 60 + m;
+        if (arrMin < nowMin - 2) continue; // skip past
 
-          const path = pattern.path || [];
-          results.push({
-            line: pattern.line_id || pattern.short_name,
-            pattern_id: pid,
-            destination: pattern.headsign || '',
-            origin: path[0] ? path[0].stop_id : '',
-            stops_count: path.length,
-            source: 'metropolitana'
-          });
-        } catch (e) {}
+        const line = tid.split(']')[2]?.split('_')[0] || tid;
+        results.push({
+          line,
+          pattern_id: tid,
+          destination: tripStops[tripStops.length - 1]?.stop_name || '',
+          arrival: stopEntry.arrival,
+          source: 'metropolitana'
+        });
       }
+
+      results.sort((a, b) => a.arrival.localeCompare(b.arrival));
 
       return res.status(200).json({
         stop_id: id,
         stop_name: stop.long_name || stop.short_name || id,
         lat: stop.lat,
         lon: stop.lon,
-        routes: results
+        routes: results.slice(0, 12)
       });
     }
   } catch (e) {}
 
-  // Fallback: Carris stop - find routes that pass through this stop
+  // Carris stop
   try {
     const results = [];
-    for (const [routeId, routeData] of Object.entries(carrisData)) {
-      const stops = routeData.stops || [];
-      const found = stops.find(s => s.stop_id === id);
-      if (found) {
-        results.push({
-          line: routeId.split('_')[0],
-          pattern_id: routeId,
-          destination: stops[stops.length - 1]?.stop_name || '',
-          origin: stops[0]?.stop_name || '',
-          stops_count: stops.length,
-          source: 'carris'
-        });
-      }
+    for (const [tid, tripStops] of Object.entries(liveSchedules)) {
+      const stopEntry = tripStops.find(s => s.stop_id === id);
+      if (!stopEntry || !stopEntry.arrival) continue;
+      const [h, m] = stopEntry.arrival.split(':').map(Number);
+      const arrMin = h * 60 + m;
+      if (arrMin < nowMin - 2) continue;
+
+      const line = tid.split('_')[2] || tid;
+      results.push({
+        line,
+        pattern_id: tid,
+        destination: tripStops[tripStops.length - 1]?.stop_name || '',
+        arrival: stopEntry.arrival,
+        source: 'carris'
+      });
     }
+
+    results.sort((a, b) => a.arrival.localeCompare(b.arrival));
 
     if (results.length) {
       return res.status(200).json({
@@ -66,7 +75,7 @@ export default async function handler(req, res) {
         stop_name: id,
         lat: null,
         lon: null,
-        routes: results
+        routes: results.slice(0, 12)
       });
     }
   } catch (e) {}
