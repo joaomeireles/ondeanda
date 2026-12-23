@@ -1,20 +1,32 @@
 import carrisData from '../../lib/carris-data.json';
 
 export default async function handler(req, res) {
-  const { id, source } = req.query;
+  const { id, source, trip_id } = req.query;
   if (!id) return res.status(400).json({ error: 'id required' });
 
   // Carris: use local extracted shapes + enriched stop sequences
   if (source === 'carris' || (String(id).includes('_') && !String(id).startsWith('['))) {
     const data = carrisData[id] || carrisData[id.split('_')[0] + '_0'];
     if (data && data.coordinates && data.coordinates.length > 1) {
-      const path = (data.stops || []).map(s => ({
-        stop_id: s.stop_id,
-        stop_name: s.stop_name || s.stop_id,
-        lat: s.lat,
-        lon: s.lon,
-        arrival: s.arrival
-      })).filter(s => s.lat && s.lon);
+      const now = new Date();
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+
+      const path = (data.stops || []).map(s => {
+        let isPast = false;
+        if (s.arrival) {
+          const [h, m] = s.arrival.split(':').map(Number);
+          const arrMin = h * 60 + m;
+          isPast = arrMin < nowMin - 5; // 5 min grace
+        }
+        return {
+          stop_id: s.stop_id,
+          stop_name: s.stop_name || s.stop_id,
+          lat: s.lat,
+          lon: s.lon,
+          arrival: s.arrival,
+          isPast
+        };
+      }).filter(s => s.lat && s.lon);
 
       const origin = path[0]?.stop_name || '';
       const destination = path[path.length - 1]?.stop_name || '';
@@ -25,7 +37,8 @@ export default async function handler(req, res) {
         coordinates: data.coordinates,
         origin,
         destination,
-        path
+        path,
+        note: 'Horários de um serviço representativo. O autocarro atual pode ter outro horário.'
       });
     }
   }
