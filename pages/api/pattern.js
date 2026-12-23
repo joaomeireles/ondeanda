@@ -24,14 +24,13 @@ export default async function handler(req, res) {
         for (const [tid, tripStops] of Object.entries(liveSchedules)) {
           if (!tid.includes(routePrefix) || !tripStops?.length) continue;
 
-          // Score by nearest stop that is still upcoming
           let nearestUpcoming = null;
           let minDist = Infinity;
           for (const s of tripStops) {
             if (!s.lat || !s.lon || !s.arrival) continue;
             const [h, m] = s.arrival.split(':').map(Number);
             const arrMin = h * 60 + m;
-            if (arrMin < nowMin - 10) continue; // skip past stops
+            if (arrMin < nowMin - 15) continue;
             const d = Math.hypot(s.lon - vLon, s.lat - vLat);
             if (d < minDist) {
               minDist = d;
@@ -46,7 +45,7 @@ export default async function handler(req, res) {
 
         if (bestTrip) {
           stops = bestTrip;
-          note = 'Horários da viagem atual (por posição).';
+          note = 'Horários da viagem atual.';
         }
       } else if (trip_id && liveSchedules[trip_id]) {
         stops = liveSchedules[trip_id];
@@ -85,7 +84,7 @@ export default async function handler(req, res) {
     }
   }
 
-  // Metropolitana fallback
+  // Metropolitana
   let shortId = String(id);
   const m = shortId.match(/(\d+_\d+_\d+)$/);
   if (m) shortId = m[1];
@@ -130,7 +129,8 @@ export default async function handler(req, res) {
       coordinates,
       origin: path[0]?.stop_name || '',
       destination: path[path.length - 1]?.stop_name || pattern.headsign || '',
-      path
+      path,
+      note: 'Rota da linha. Horários em tempo real não disponíveis para a Metropolitana.'
     });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch pattern' });
