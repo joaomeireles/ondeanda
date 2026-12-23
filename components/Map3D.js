@@ -113,9 +113,12 @@ export default function Map3D() {
     const drawRoute = async () => {
       let coords = [];
       let info = null;
-      if (selected.source === 'metropolitana' && selected.route_id) {
+
+      // Always try the pattern endpoint for both sources
+      const patternId = selected.route_id || selected.line || selected.id;
+      if (patternId) {
         try {
-          const p = await fetch(`/api/pattern?id=${encodeURIComponent(selected.route_id)}`).then(r => r.json());
+          const p = await fetch(`/api/pattern?id=${encodeURIComponent(patternId)}&source=${selected.source || ''}`).then(r => r.json());
           if (p.coordinates && p.coordinates.length > 1) {
             coords = p.coordinates;
           }
@@ -127,6 +130,7 @@ export default function Map3D() {
       stopMarkersRef.current.forEach(m => m.remove());
       stopMarkersRef.current = [];
 
+      // Only use fake fallback if nothing real was returned
       if (!coords.length) {
         coords = [
           [selected.lon - 0.012, selected.lat - 0.008],
@@ -190,6 +194,7 @@ export default function Map3D() {
 
       routeLayersRef.current = [pastId, futureId].filter(id => map.getLayer(id));
 
+      // Draw stop markers from the real path
       if (info?.path) {
         info.path.forEach(s => {
           if (!s.lat || !s.lon) return;
