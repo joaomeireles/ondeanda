@@ -4,24 +4,27 @@ export default async function handler(req, res) {
   const { id, source } = req.query;
   if (!id) return res.status(400).json({ error: 'id required' });
 
-  // Carris: use local extracted shapes + stop sequences
+  // Carris: use local extracted shapes + enriched stop sequences
   if (source === 'carris' || (String(id).includes('_') && !String(id).startsWith('['))) {
     const data = carrisData[id] || carrisData[id.split('_')[0] + '_0'];
     if (data && data.coordinates && data.coordinates.length > 1) {
-      // Build path with stop names if possible
       const path = (data.stops || []).map(s => ({
         stop_id: s.stop_id,
-        stop_name: s.stop_id,
-        arrival: s.arrival,
-        lat: null,
-        lon: null
-      }));
+        stop_name: s.stop_name || s.stop_id,
+        lat: s.lat,
+        lon: s.lon,
+        arrival: s.arrival
+      })).filter(s => s.lat && s.lon);
+
+      const origin = path[0]?.stop_name || '';
+      const destination = path[path.length - 1]?.stop_name || '';
+
       return res.status(200).json({
         id,
         source: 'carris',
         coordinates: data.coordinates,
-        origin: path[0]?.stop_name || '',
-        destination: path[path.length - 1]?.stop_name || '',
+        origin,
+        destination,
         path
       });
     }
