@@ -1,14 +1,39 @@
+import carrisData from '../../lib/carris-data.json';
+
 export default async function handler(req, res) {
   const { id, source } = req.query;
   if (!id) return res.status(400).json({ error: 'id required' });
 
-  // Metropolitana: extract short pattern id like 3703_0_2 from full id
+  // Carris: use local extracted shapes + stop sequences
+  if (source === 'carris' || (String(id).includes('_') && !String(id).startsWith('['))) {
+    const data = carrisData[id] || carrisData[id.split('_')[0] + '_0'];
+    if (data && data.coordinates && data.coordinates.length > 1) {
+      // Build path with stop names if possible
+      const path = (data.stops || []).map(s => ({
+        stop_id: s.stop_id,
+        stop_name: s.stop_id,
+        arrival: s.arrival,
+        lat: null,
+        lon: null
+      }));
+      return res.status(200).json({
+        id,
+        source: 'carris',
+        coordinates: data.coordinates,
+        origin: path[0]?.stop_name || '',
+        destination: path[path.length - 1]?.stop_name || '',
+        path
+      });
+    }
+  }
+
+  // Metropolitana
   let shortId = String(id);
   const m = shortId.match(/(\d+_\d+_\d+)$/);
   if (m) shortId = m[1];
   else {
     const m2 = shortId.match(/(\d+_\d+)$/);
-    if (m2) shortId = m2[1] + '_2'; // common fallback
+    if (m2) shortId = m2[1] + '_2';
   }
 
   try {
@@ -33,7 +58,6 @@ export default async function handler(req, res) {
       } catch (e) {}
     }
 
-    // If no shape, build a rough path from stops
     let stopMap = {};
     try {
       const stopsRes = await fetch('https://api.carrismetropolitana.pt/v2/stops');
