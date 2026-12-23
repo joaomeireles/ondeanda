@@ -3,16 +3,21 @@ export default async function handler(req, res) {
     const response = await fetch('https://api.carrismetropolitana.pt/v2/vehicles');
     const data = await response.json();
     const vehicles = (data || []).map(v => ({
-      lat: v.lat || v.latitude || 0,
-      lon: v.lon || v.longitude || 0,
-      route: v.route_short_name || v.line || 'Bus',
-      line: v.route_id || '',
-      speed: v.speed,
-      status: v.current_status,
-      bearing: v.bearing
+      id: v.id,
+      lat: v.lat || 0,
+      lon: v.lon || 0,
+      line: v.line_id || v.route_short_name || '?',
+      route_id: v.route_id || '',
+      stop_id: v.stop_id || null,
+      speed: v.speed || 0,
+      status: v.current_status || '',
+      bearing: v.bearing || 0,
+      trip_id: v.trip_id || null,
+      timestamp: v.timestamp
     })).filter(v => v.lat && v.lon);
-    res.status(200).json(vehicles.slice(0, 200));
+    res.status(200).json(vehicles.slice(0, 300));
   } catch (error) {
+    console.error(error);
     res.status(500).json({ error: 'Failed to fetch Lisbon data' });
   }
 }
