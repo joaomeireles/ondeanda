@@ -1,4 +1,4 @@
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, CircleMarker } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { useEffect, useState } from 'react';
@@ -21,8 +21,14 @@ const createBusIcon = (line, source) => new L.DivIcon({
 export default function Map() {
   const [vehicles, setVehicles] = useState([]);
   const [city, setCity] = useState('lisbon');
-  const [arrivals, setArrivals] = useState(null);
-  const [loadingArrivals, setLoadingArrivals] = useState(false);
+  const [selectedPattern, setSelectedPattern] = useState(null);
+  const [stopsMap, setStopsMap] = useState({});
+  const [loadingPattern, setLoadingPattern] = useState(false);
+
+  useEffect(() => {
+    // Load stops once
+    fetch('/api/stops').then(r => r.json()).then(setStopsMap).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const fetchVehicles = async () => {
@@ -51,19 +57,26 @@ export default function Map() {
     return () => clearInterval(interval);
   }, [city]);
 
-  const loadArrivals = async (stop_id) => {
-    if (!stop_id) return;
-    setLoadingArrivals(true);
-    setArrivals(null);
+  const loadPattern = async (patternId) => {
+    if (!patternId) return;
+    setLoadingPattern(true);
+    setSelectedPattern(null);
     try {
-      const res = await fetch(`/api/arrivals?stop_id=${stop_id}`);
+      const res = await fetch(`/api/pattern?id=${encodeURIComponent(patternId)}`);
       const data = await res.json();
-      setArrivals(data);
+      setSelectedPattern(data);
     } catch (e) {
-      setArrivals([]);
+      console.error(e);
     }
-    setLoadingArrivals(false);
+    setLoadingPattern(false);
   };
+
+  const patternCoords = selectedPattern?.path
+    ?.map(p => {
+      const s = stopsMap[p.stop_id];
+      return s ? [s.lat, s.lon] : null;
+    })
+    .filter(Boolean) || [];
 
   const center = city === 'lisbon' ? [38.7223, -9.1393] : [41.1579, -8.6291];
 
@@ -108,11 +121,62 @@ export default function Map() {
         >Porto</button>
       </div>
 
+      {selectedPattern && (
+        <div style={{
+          position: 'absolute',
+          zIndex: 1000,
+          bottom: 20,
+          left: 16,
+          right: 16,
+          background: 'rgba(255,255,255,0.95)',
+          backdropFilter: 'blur(20px)',
+          borderRadius: 16,
+          padding: 12,
+          boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
+          maxHeight: 180,
+          overflow: 'auto',
+          fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif'
+        }}>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>
+            Linha {selectedPattern.line_id} — {selectedPattern.headsign}
+          </div>
+          <div style={{ fontSize: 13, color: '#666' }}>
+            {selectedPattern.path?.length || 0} paragens
+          </div>
+          <button 
+            onClick={() => setSelectedPattern(null)} 
+            style={{ marginTop: 8, background: '#eee', border: 'none', borderRadius: 8, padding: '6px 12px', fontWeight: 600 }}
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+
       <MapContainer center={center} zoom={13} style={{ height: '100vh', width: '100%' }}>
         <TileLayer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         />
+
+        {patternCoords.length > 1 && (
+          <Polyline positions={patternCoords} color="#007AFF" weight={4} opacity={0.7} />
+        )}
+
+        {selectedPattern?.path?.map((p, i) => {
+          const s = stopsMap[p.stop_id];
+          if (!s) return null;
+          return (
+            <CircleMarker
+              key={p.stop_id + i}
+              center={[s.lat, s.lon]}
+              radius={5}
+              pathOptions={{ color: '#007AFF', fillColor: '#fff', fillOpacity: 1, weight: 2 }}
+            >
+              <Popup>{s.name}</Popup>
+            </CircleMarker>
+          );
+        })}
+
         {vehicles.map((v) => (
           <Marker
             key={v.id || `${v.lat}-${v.lon}-${v.source}`}
@@ -120,8 +184,9 @@ export default function Map() {
             icon={createBusIcon(v.line, v.source)}
             eventHandlers={{
               click: () => {
-                setArrivals(null);
-                if (v.stop_id) loadArrivals(v.stop_id);
+                if (v.source === 'metro' && v.pattern_id) {
+                  loadPattern(v.pattern_id);
+                }
               }
             }}
           >
@@ -134,9 +199,9 @@ export default function Map() {
                 <div style={{ color: '#666', fontSize: 14, marginBottom: 8 }}>
                   {v.status === 'STOPPED_AT' ? 'Parado' : v.status === 'IN_TRANSIT_TO' ? 'Em trânsito' : v.status || 'Em movimento'} • {v.speed || 0} km/h
                 </div>
-                {v.stop_id && v.source !== 'carris' && (
+                {v.source === 'metro' && v.pattern_id && (
                   <button 
-                    onClick={() => loadArrivals(v.stop_id)} 
+                    onClick={() => loadPattern(v.pattern_id)} 
                     style={{ 
                       background: '#007AFF', 
                       color: 'white', 
@@ -148,27 +213,10 @@ export default function Map() {
                       width: '100%'
                     }}
                   >
-                    Ver chegadas nesta paragem
+                    Ver linha e paragens
                   </button>
                 )}
-                {loadingArrivals && <div style={{ marginTop: 10, color: '#666' }}>A carregar...</div>}
-                {arrivals && arrivals.length > 0 && (
-                  <div style={{ marginTop: 12 }}>
-                    <div style={{ fontWeight: 600, marginBottom: 6 }}>Próximas chegadas</div>
-                    {arrivals.slice(0, 6).map((a, i) => (
-                      <div key={i} style={{ 
-                        display: 'flex', 
-                        justifyContent: 'space-between', 
-                        padding: '6px 0', 
-                        borderBottom: '1px solid #eee',
-                        fontSize: 14
-                      }}>
-                        <span style={{ fontWeight: 600 }}>{a.line}</span>
-                        <span style={{ color: '#666' }}>{a.scheduled || '--:--'}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {loadingPattern && <div style={{ marginTop: 8, color: '#666' }}>A carregar linha...</div>}
               </div>
             </Popup>
           </Marker>
