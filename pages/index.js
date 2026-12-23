@@ -1,6 +1,6 @@
 import dynamic from 'next/dynamic';
 
-const MapComponent = dynamic(() => import('../components/Map'), { ssr: false });
+const Map3D = dynamic(() => import('../components/Map3D'), { ssr: false });
 
 export default function Home() {
   return (
@@ -18,11 +18,12 @@ export default function Home() {
         fontSize: 17,
         color: '#1c1c1e',
         boxShadow: '0 4px 20px rgba(0,0,0,0.12)',
-        fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif'
+        fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
+        zIndex: 20
       }}>
-        OndeAnda
+        OndeAnda 3D
       </div>
-      <MapComponent />
+      <Map3D />
     </div>
   );
 }
