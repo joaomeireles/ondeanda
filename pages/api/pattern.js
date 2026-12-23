@@ -1,7 +1,25 @@
+import carrisShapes from '../../lib/carris-shapes.json';
+
 export default async function handler(req, res) {
-  const { id } = req.query;
+  const { id, source } = req.query;
   if (!id) return res.status(400).json({ error: 'id required' });
 
+  // Carris: use pre-extracted shapes
+  if (source === 'carris' || (id.includes('_') && !id.startsWith('['))) {
+    const coords = carrisShapes[id] || carrisShapes[id.split('_')[0] + '_0'] || [];
+    if (coords.length > 1) {
+      return res.status(200).json({
+        id,
+        source: 'carris',
+        coordinates: coords,
+        origin: '',
+        destination: '',
+        path: []
+      });
+    }
+  }
+
+  // Metropolitana
   let shortId = id;
   const m = String(id).match(/(\d+_\d+_\d+)$/);
   if (m) shortId = m[1];
@@ -26,7 +44,6 @@ export default async function handler(req, res) {
       } catch (e) {}
     }
 
-    // Load stops once and map by id
     let stopMap = {};
     try {
       const stopsRes = await fetch('https://api.carrismetropolitana.pt/v2/stops');
