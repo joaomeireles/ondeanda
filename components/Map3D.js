@@ -6,6 +6,7 @@ export default function Map3D() {
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
   const markersRef = useRef({});
+  const stopMarkersRef = useRef([]);
   const routeLayersRef = useRef([]);
   const [city, setCity] = useState('lisbon');
   const [vehicles, setVehicles] = useState([]);
@@ -69,6 +70,8 @@ export default function Map3D() {
         if (map?.getSource(id)) map.removeSource(id);
       });
       routeLayersRef.current = [];
+      stopMarkersRef.current.forEach(m => m.remove());
+      stopMarkersRef.current = [];
       setDetails(null);
       return;
     }
@@ -86,6 +89,10 @@ export default function Map3D() {
         } catch (e) {}
       }
       setDetails(info);
+
+      // Clear previous stops
+      stopMarkersRef.current.forEach(m => m.remove());
+      stopMarkersRef.current = [];
 
       if (!coords.length) {
         coords = [
@@ -126,7 +133,7 @@ export default function Map3D() {
           type: 'line',
           source: pastId,
           layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#666', 'line-width': 6, 'line-opacity': 0.55 }
+          paint: { 'line-color': '#666', 'line-width': 5, 'line-opacity': 0.5 }
         });
       }
 
@@ -142,13 +149,34 @@ export default function Map3D() {
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': selected.source === 'carris' ? '#FF3B30' : '#FF9500',
-            'line-width': 7,
+            'line-width': 6,
             'line-opacity': 0.9
           }
         });
       }
 
       routeLayersRef.current = [pastId, futureId].filter(id => map.getLayer(id));
+
+      // Draw stop markers at real coordinates
+      if (info?.path) {
+        info.path.forEach(s => {
+          if (!s.lat || !s.lon) return;
+          const el = document.createElement('div');
+          el.style.cssText = `
+            width: 10px;
+            height: 10px;
+            background: #007AFF;
+            border: 2px solid white;
+            border-radius: 50%;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+          `;
+          const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+            .setLngLat([s.lon, s.lat])
+            .setPopup(new maplibregl.Popup({ offset: 12 }).setText(s.stop_name || s.stop_id))
+            .addTo(map);
+          stopMarkersRef.current.push(marker);
+        });
+      }
     };
 
     drawRoute();
@@ -248,15 +276,15 @@ export default function Map3D() {
                 <strong>{details.origin || '—'}</strong> → <strong>{details.destination || details.headsign || '—'}</strong>
               </div>
               <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>
-                Cinza = já percorrido · cor = ainda falta · atraso estimado: ~2-5 min (demo)
+                Pontos azuis = paragens reais · linha cinza = já feito · cor = falta
               </div>
               <div style={{ fontSize: 13, maxHeight: 180, overflow: 'auto' }}>
-                {(details.path || []).slice(0, 12).map((s, i) => (
+                {(details.path || []).slice(0, 15).map((s, i) => (
                   <div key={i} style={{ padding: '3px 0', borderBottom: '1px solid #eee' }}>
                     {s.stop_name || s.stop_id}
                   </div>
                 ))}
-                {(details.path || []).length > 12 && <div style={{ color: '#888', fontSize: 12 }}>... e mais paragens</div>}
+                {(details.path || []).length > 15 && <div style={{ color: '#888', fontSize: 12 }}>... e mais paragens</div>}
               </div>
             </>
           ) : (
