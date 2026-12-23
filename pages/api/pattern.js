@@ -1,5 +1,6 @@
 import carrisData from '../../lib/carris-data.json';
 import liveSchedules from '../../lib/live-trip-schedules.json';
+import metroSchedules from '../../lib/metro-live-schedules.json';
 
 export default async function handler(req, res) {
   const { id, source, trip_id, lat, lon } = req.query;
@@ -116,12 +117,65 @@ export default async function handler(req, res) {
       stopMap = Object.fromEntries((stops || []).map(s => [s.id, { name: s.short_name || s.long_name || s.id, lat: s.lat, lon: s.lon }]));
     } catch (e) {}
 
-    const path = (pattern.path || []).map(p => {
+    let path = (pattern.path || []).map(p => {
       const st = stopMap[p.stop_id] || {};
       return { stop_id: p.stop_id, stop_name: st.name || p.stop_id, lat: st.lat, lon: st.lon };
     }).filter(s => s.lat && s.lon);
 
     if (!coordinates.length && path.length > 1) coordinates = path.map(s => [s.lon, s.lat]);
+
+    // Try to match a live trip by position
+    let note = 'Rota da linha.';
+    if (lat && lon) {
+      const vLat = parseFloat(lat);
+      const vLon = parseFloat(lon);
+      const now = new Date();
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      let bestTrip = null;
+      let bestScore = Infinity;
+
+      const line = pattern.line_id || shortId.split('_')[0];
+      for (const [tid, tripStops] of Object.entries(metroSchedules)) {
+        if (!tid.includes(line) || !tripStops?.length) continue;
+        let nearest = null;
+        let minDist = Infinity;
+        for (const s of tripStops) {
+          if (!s.lat || !s.lon || !s.arrival) continue;
+          const [h, m] = s.arrival.split(':').map(Number);
+          const arrMin = h * 60 + m;
+          if (arrMin < nowMin - 15) continue;
+          const d = Math.hypot(s.lon - vLon, s.lat - vLat);
+          if (d < minDist) {
+            minDist = d;
+            nearest = s;
+          }
+        }
+        if (nearest && minDist < bestScore) {
+          bestScore = minDist;
+          bestTrip = tripStops;
+        }
+      }
+
+      if (bestTrip) {
+        path = bestTrip.map(s => {
+          let isPast = false;
+          if (s.arrival) {
+            const [h, m] = s.arrival.split(':').map(Number);
+            const arrMin = h * 60 + m;
+            isPast = arrMin < nowMin - 5;
+          }
+          return {
+            stop_id: s.stop_id,
+            stop_name: s.stop_name || s.stop_id,
+            lat: s.lat,
+            lon: s.lon,
+            arrival: s.arrival,
+            isPast
+          };
+        });
+        note = 'Horários da viagem atual.';
+      }
+    }
 
     res.status(200).json({
       id: pattern.id,
@@ -130,7 +184,7 @@ export default async function handler(req, res) {
       origin: path[0]?.stop_name || '',
       destination: path[path.length - 1]?.stop_name || pattern.headsign || '',
       path,
-      note: 'Rota da linha. Horários em tempo real não disponíveis para a Metropolitana.'
+      note
     });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch pattern' });
