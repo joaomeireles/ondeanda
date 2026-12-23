@@ -8,6 +8,7 @@ export default function Map3D() {
   const markersRef = useRef({});
   const stopMarkersRef = useRef([]);
   const routeLayersRef = useRef([]);
+  const stopListRef = useRef(null);
   const [city, setCity] = useState('lisbon');
   const [vehicles, setVehicles] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -274,6 +275,23 @@ export default function Map3D() {
     });
   }, [vehicles]);
 
+  // Scroll to nearest stop when details load
+  useEffect(() => {
+    if (!details?.path || !selected || !stopListRef.current) return;
+    const path = details.path;
+    let nearestIdx = 0;
+    let minD = Infinity;
+    path.forEach((s, i) => {
+      if (!s.lat || !s.lon) return;
+      const d = Math.hypot(s.lon - selected.lon, s.lat - selected.lat);
+      if (d < minD) { minD = d; nearestIdx = i; }
+    });
+    const el = stopListRef.current.children[nearestIdx];
+    if (el) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [details, selected]);
+
   const getDelayInfo = () => {
     if (!details?.path || !selected) return null;
     const path = details.path;
@@ -407,7 +425,7 @@ export default function Map3D() {
           borderRadius: 18,
           padding: '14px 16px',
           boxShadow: '0 8px 30px rgba(0,0,0,0.2)',
-          maxHeight: '42vh',
+          maxHeight: '50vh',
           overflow: 'auto',
           fontSize: 14
         }}>
@@ -432,21 +450,22 @@ export default function Map3D() {
               <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>
                 Pontos azuis = paragens oficiais · linha cinza = já feito · cor = falta
               </div>
-              <div style={{ fontSize: 13, maxHeight: 180, overflow: 'auto' }}>
-                {(details.path || []).slice(0, 20).map((s, i) => (
+              <div ref={stopListRef} style={{ fontSize: 13 }}>
+                {(details.path || []).map((s, i) => (
                   <div key={i} style={{
-                    padding: '3px 0',
+                    padding: '4px 0',
                     borderBottom: '1px solid #eee',
                     display: 'flex',
                     justifyContent: 'space-between',
                     color: s.isPast ? '#aaa' : '#000',
-                    textDecoration: s.isPast ? 'line-through' : 'none'
+                    textDecoration: s.isPast ? 'line-through' : 'none',
+                    background: nearestStop && s.stop_id === nearestStop.stop_id ? 'rgba(0,122,255,0.08)' : 'transparent',
+                    borderRadius: 4
                   }}>
                     <span>{s.stop_name || s.stop_id}</span>
                     {s.arrival && <span style={{ color: s.isPast ? '#aaa' : '#666', fontSize: 12 }}>{s.arrival}</span>}
                   </div>
                 ))}
-                {(details.path || []).length > 20 && <div style={{ color: '#888', fontSize: 12 }}>... e mais paragens</div>}
               </div>
             </>
           ) : (
