@@ -53,6 +53,7 @@ export default async function handler(req, res) {
         if (!v || !v.position) return null;
         const pos = v.position;
         const routeId = v.trip?.routeId || '';
+        const tripId = v.trip?.tripId || '';
         let line = ROUTE_MAP[routeId] || '';
         if (!line) {
           const numMatch = String(routeId).match(/(\d+)/);
@@ -64,6 +65,7 @@ export default async function handler(req, res) {
           lon: pos.longitude,
           line,
           route_id: routeId,
+          trip_id: tripId,
           speed: pos.speed ? Math.round(pos.speed * 3.6) : 0,
           bearing: pos.bearing || 0,
           status: v.currentStatus || '',
