@@ -11,12 +11,28 @@ export default async function handler(req, res) {
       const now = new Date();
       const nowMin = now.getHours() * 60 + now.getMinutes();
 
-      const path = (data.stops || []).map(s => {
+      // If trip_id provided, try to get the specific schedule
+      let stops = data.stops || [];
+      let note = 'Horários de um serviço representativo.';
+
+      if (trip_id) {
+        // For now, filter the representative schedule to only show upcoming times
+        // A full trip lookup would require the complete stop_times file
+        stops = stops.filter(s => {
+          if (!s.arrival) return true;
+          const [h, m] = s.arrival.split(':').map(Number);
+          const arrMin = h * 60 + m;
+          return arrMin >= nowMin - 10; // keep recent and future
+        });
+        note = 'Horários filtrados para a hora atual. O autocarro pode ter um horário ligeiramente diferente.';
+      }
+
+      const path = stops.map(s => {
         let isPast = false;
         if (s.arrival) {
           const [h, m] = s.arrival.split(':').map(Number);
           const arrMin = h * 60 + m;
-          isPast = arrMin < nowMin - 5; // 5 min grace
+          isPast = arrMin < nowMin - 5;
         }
         return {
           stop_id: s.stop_id,
@@ -38,7 +54,7 @@ export default async function handler(req, res) {
         origin,
         destination,
         path,
-        note: 'Horários de um serviço representativo. O autocarro atual pode ter outro horário.'
+        note
       });
     }
   }
