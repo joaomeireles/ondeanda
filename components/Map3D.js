@@ -12,6 +12,7 @@ export default function Map3D() {
   const [vehicles, setVehicles] = useState([]);
   const [selected, setSelected] = useState(null);
   const [details, setDetails] = useState(null);
+  const [stopInfo, setStopInfo] = useState(null);
 
   useEffect(() => {
     if (mapRef.current) return;
@@ -47,13 +48,19 @@ export default function Map3D() {
               'circle-stroke-color': '#fff'
             }
           });
-          map.on('click', 'all-stops-circle', (e) => {
+          map.on('click', 'all-stops-circle', async (e) => {
             const f = e.features?.[0];
             if (!f) return;
-            new maplibregl.Popup()
-              .setLngLat(e.lngLat)
-              .setText(f.properties.name || f.properties.id)
-              .addTo(map);
+            const stopId = f.properties.id;
+            setSelected(null);
+            setDetails(null);
+            setStopInfo({ loading: true, stop_id: stopId, stop_name: f.properties.name });
+            try {
+              const info = await fetch(`/api/stop?id=${encodeURIComponent(stopId)}`).then(r => r.json());
+              setStopInfo(info);
+            } catch (err) {
+              setStopInfo({ error: true, stop_id: stopId });
+            }
           });
           map.on('mouseenter', 'all-stops-circle', () => { map.getCanvas().style.cursor = 'pointer'; });
           map.on('mouseleave', 'all-stops-circle', () => { map.getCanvas().style.cursor = ''; });
@@ -75,6 +82,7 @@ export default function Map3D() {
     mapRef.current.flyTo({ center, zoom: 13.5, pitch: 40, duration: 1500 });
     setSelected(null);
     setDetails(null);
+    setStopInfo(null);
   }, [city]);
 
   useEffect(() => {
@@ -239,7 +247,10 @@ export default function Map3D() {
         cursor: pointer;
       `;
       el.textContent = v.line || '?';
-      el.onclick = () => setSelected(v);
+      el.onclick = () => {
+        setStopInfo(null);
+        setSelected(v);
+      };
 
       const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
         .setLngLat([v.lon, v.lat])
@@ -249,12 +260,10 @@ export default function Map3D() {
     });
   }, [vehicles]);
 
-  // Simple delay estimate: how far along the route vs scheduled time of nearest stop
   const getDelayInfo = () => {
     if (!details?.path || !selected) return null;
     const path = details.path;
     if (!path.length) return null;
-    // Find nearest stop by distance
     let nearest = path[0];
     let minD = Infinity;
     path.forEach(s => {
@@ -266,6 +275,17 @@ export default function Map3D() {
   };
 
   const nearestStop = getDelayInfo();
+
+  const openRouteFromStop = (route) => {
+    setStopInfo(null);
+    setSelected({
+      line: route.line,
+      route_id: route.pattern_id,
+      source: 'metropolitana',
+      lat: stopInfo?.lat || 0,
+      lon: stopInfo?.lon || 0
+    });
+  };
 
   return (
     <div style={{ height: '100vh', width: '100%', position: 'relative' }}>
@@ -303,7 +323,48 @@ export default function Map3D() {
         }}>Porto</button>
       </div>
 
-      {selected && (
+      {stopInfo && (
+        <div style={{
+          position: 'absolute',
+          bottom: 20,
+          left: 12,
+          right: 12,
+          background: 'rgba(255,255,255,0.96)',
+          backdropFilter: 'blur(20px)',
+          borderRadius: 18,
+          padding: '14px 16px',
+          boxShadow: '0 8px 30px rgba(0,0,0,0.2)',
+          maxHeight: '42vh',
+          overflow: 'auto',
+          fontSize: 14
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <strong style={{ fontSize: 16 }}>{stopInfo.stop_name || 'Paragem'}</strong>
+            <button onClick={() => setStopInfo(null)} style={{ border: 'none', background: 'none', fontSize: 18, cursor: 'pointer' }}>×</button>
+          </div>
+          {stopInfo.loading ? (
+            <div style={{ color: '#666' }}>A carregar carreiras…</div>
+          ) : stopInfo.error ? (
+            <div style={{ color: '#c00' }}>Erro a carregar</div>
+          ) : (
+            <div style={{ fontSize: 13 }}>
+              {(stopInfo.routes || []).length === 0 && <div style={{ color: '#666' }}>Sem carreiras encontradas</div>}
+              {(stopInfo.routes || []).map((r, i) => (
+                <div key={i} onClick={() => openRouteFromStop(r)} style={{
+                  padding: '8px 0',
+                  borderBottom: '1px solid #eee',
+                  cursor: 'pointer'
+                }}>
+                  <div style={{ fontWeight: 600 }}>Linha {r.line}</div>
+                  <div style={{ fontSize: 12, color: '#555' }}>→ {r.destination || 'destino'}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {selected && !stopInfo && (
         <div style={{
           position: 'absolute',
           bottom: 20,
