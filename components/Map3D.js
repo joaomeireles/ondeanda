@@ -59,11 +59,9 @@ export default function Map3D() {
     return () => clearInterval(id);
   }, [city]);
 
-  // Draw simple demo route when a vehicle is selected (past gray, future colored)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selected) {
-      // clear previous
       routeLayersRef.current.forEach(id => {
         if (map?.getLayer(id)) map.removeLayer(id);
         if (map?.getSource(id)) map.removeSource(id);
@@ -72,58 +70,83 @@ export default function Map3D() {
       return;
     }
 
-    // Fake a short past + future path around the bus for demo
-    const past = [
-      [selected.lon - 0.012, selected.lat - 0.008],
-      [selected.lon - 0.006, selected.lat - 0.004],
-      [selected.lon, selected.lat]
-    ];
-    const future = [
-      [selected.lon, selected.lat],
-      [selected.lon + 0.008, selected.lat + 0.006],
-      [selected.lon + 0.015, selected.lat + 0.010]
-    ];
-
-    const pastId = 'route-past';
-    const futureId = 'route-future';
-
-    // cleanup old
-    routeLayersRef.current.forEach(id => {
-      if (map.getLayer(id)) map.removeLayer(id);
-      if (map.getSource(id)) map.removeSource(id);
-    });
-
-    map.addSource(pastId, {
-      type: 'geojson',
-      data: { type: 'Feature', geometry: { type: 'LineString', coordinates: past } }
-    });
-    map.addLayer({
-      id: pastId,
-      type: 'line',
-      source: pastId,
-      paint: {
-        'line-color': '#888',
-        'line-width': 5,
-        'line-opacity': 0.45
+    const drawRoute = async () => {
+      let coords = [];
+      // Try real pattern for Metropolitana
+      if (selected.source === 'metropolitana' && selected.route_id) {
+        try {
+          const p = await fetch(`/api/pattern?id=${encodeURIComponent(selected.route_id)}`).then(r => r.json());
+          if (p.coordinates && p.coordinates.length > 1) {
+            coords = p.coordinates;
+          }
+        } catch (e) {}
       }
-    });
 
-    map.addSource(futureId, {
-      type: 'geojson',
-      data: { type: 'Feature', geometry: { type: 'LineString', coordinates: future } }
-    });
-    map.addLayer({
-      id: futureId,
-      type: 'line',
-      source: futureId,
-      paint: {
-        'line-color': selected.source === 'carris' ? '#FF3B30' : '#007AFF',
-        'line-width': 6,
-        'line-opacity': 0.9
+      // Fallback demo path
+      if (!coords.length) {
+        coords = [
+          [selected.lon - 0.012, selected.lat - 0.008],
+          [selected.lon - 0.006, selected.lat - 0.004],
+          [selected.lon, selected.lat],
+          [selected.lon + 0.008, selected.lat + 0.006],
+          [selected.lon + 0.015, selected.lat + 0.010]
+        ];
       }
-    });
 
-    routeLayersRef.current = [pastId, futureId];
+      // Split near current position
+      const current = [selected.lon, selected.lat];
+      let splitIdx = 0;
+      let minDist = Infinity;
+      coords.forEach((c, i) => {
+        const d = Math.hypot(c[0] - current[0], c[1] - current[1]);
+        if (d < minDist) { minDist = d; splitIdx = i; }
+      });
+
+      const past = coords.slice(0, splitIdx + 1);
+      const future = coords.slice(splitIdx);
+
+      const pastId = 'route-past';
+      const futureId = 'route-future';
+
+      routeLayersRef.current.forEach(id => {
+        if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource(id)) map.removeSource(id);
+      });
+
+      if (past.length > 1) {
+        map.addSource(pastId, {
+          type: 'geojson',
+          data: { type: 'Feature', geometry: { type: 'LineString', coordinates: past } }
+        });
+        map.addLayer({
+          id: pastId,
+          type: 'line',
+          source: pastId,
+          paint: { 'line-color': '#888', 'line-width': 5, 'line-opacity': 0.4 }
+        });
+      }
+
+      if (future.length > 1) {
+        map.addSource(futureId, {
+          type: 'geojson',
+          data: { type: 'Feature', geometry: { type: 'LineString', coordinates: future } }
+        });
+        map.addLayer({
+          id: futureId,
+          type: 'line',
+          source: futureId,
+          paint: {
+            'line-color': selected.source === 'carris' ? '#FF3B30' : '#FF9500',
+            'line-width': 6,
+            'line-opacity': 0.9
+          }
+        });
+      }
+
+      routeLayersRef.current = [pastId, futureId].filter(id => map.getLayer(id));
+    };
+
+    drawRoute();
   }, [selected]);
 
   useEffect(() => {
@@ -207,7 +230,7 @@ export default function Map3D() {
           fontSize: 14,
           backdropFilter: 'blur(10px)'
         }}>
-          Linha {selected.line} · toque noutro para mudar
+          Linha {selected.line} · cinza = já feito · cor = falta
         </div>
       )}
     </div>
