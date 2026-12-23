@@ -181,6 +181,8 @@ export default function Map3D() {
         if (map.getSource(id)) map.removeSource(id);
       });
 
+      const lineColor = selected.source === 'carris' ? '#FF3B30' : '#FF9500';
+
       if (past.length > 1) {
         map.addSource(pastId, {
           type: 'geojson',
@@ -206,7 +208,7 @@ export default function Map3D() {
           source: futureId,
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
-            'line-color': selected.source === 'carris' ? '#FF3B30' : '#FF9500',
+            'line-color': lineColor,
             'line-width': 6,
             'line-opacity': 0.9
           }
@@ -220,9 +222,9 @@ export default function Map3D() {
           if (!s.lat || !s.lon) return;
           const el = document.createElement('div');
           el.style.cssText = `
-            width: 10px;
-            height: 10px;
-            background: #007AFF;
+            width: 12px;
+            height: 12px;
+            background: ${lineColor};
             border: 2px solid white;
             border-radius: 50%;
             box-shadow: 0 1px 4px rgba(0,0,0,0.4);
@@ -454,7 +456,7 @@ export default function Map3D() {
                   <div style={{ fontSize: 11, color: '#888', marginBottom: 4, fontStyle: 'italic' }}>{details.note}</div>
                 )}
                 <div style={{ fontSize: 12, color: '#666' }}>
-                  Pontos azuis = paragens oficiais · linha cinza = já feito · cor = falta
+                  Pontos da rota = paragens oficiais · linha cinza = já feito · cor = falta
                 </div>
               </>
             ) : (
@@ -471,7 +473,7 @@ export default function Map3D() {
                   justifyContent: 'space-between',
                   color: s.isPast ? '#aaa' : '#000',
                   textDecoration: s.isPast ? 'line-through' : 'none',
-                  background: nearestStop && s.stop_id === nearestStop.stop_id ? 'rgba(0,122,255,0.08)' : 'transparent',
+                  background: nearestStop && s.stop_id === nearestStop.stop_id ? 'rgba(255,59,48,0.08)' : 'transparent',
                   borderRadius: 4
                 }}>
                   <span>{s.stop_name || s.stop_id}</span>
