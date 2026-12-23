@@ -70,13 +70,29 @@ export default async function handler(req, res) {
         };
       });
 
+      // Check if shape needs reversing
+      let coordinates = data.coordinates;
+      if (path.length > 1 && path[0].lat && path[path.length - 1].lat) {
+        const firstStop = [path[0].lon, path[0].lat];
+        const lastStop = [path[path.length - 1].lon, path[path.length - 1].lat];
+        const shapeStart = coordinates[0];
+        const shapeEnd = coordinates[coordinates.length - 1];
+
+        const distStartToFirst = Math.hypot(shapeStart[0] - firstStop[0], shapeStart[1] - firstStop[1]);
+        const distEndToFirst = Math.hypot(shapeEnd[0] - firstStop[0], shapeEnd[1] - firstStop[1]);
+
+        if (distEndToFirst < distStartToFirst) {
+          coordinates = [...coordinates].reverse();
+        }
+      }
+
       const origin = path[0]?.stop_name || '';
       const destination = path[path.length - 1]?.stop_name || '';
 
       return res.status(200).json({
         id,
         source: 'carris',
-        coordinates: data.coordinates,
+        coordinates,
         origin,
         destination,
         path,
@@ -124,7 +140,6 @@ export default async function handler(req, res) {
 
     if (!coordinates.length && path.length > 1) coordinates = path.map(s => [s.lon, s.lat]);
 
-    // Try to match a live trip by position
     let note = 'Rota da linha.';
     if (lat && lon) {
       const vLat = parseFloat(lat);
@@ -174,6 +189,18 @@ export default async function handler(req, res) {
           };
         });
         note = 'Horários da viagem atual.';
+
+        // Reverse coordinates if needed
+        if (path.length > 1 && coordinates.length > 1) {
+          const firstStop = [path[0].lon, path[0].lat];
+          const shapeStart = coordinates[0];
+          const shapeEnd = coordinates[coordinates.length - 1];
+          const distStart = Math.hypot(shapeStart[0] - firstStop[0], shapeStart[1] - firstStop[1]);
+          const distEnd = Math.hypot(shapeEnd[0] - firstStop[0], shapeEnd[1] - firstStop[1]);
+          if (distEnd < distStart) {
+            coordinates = [...coordinates].reverse();
+          }
+        }
       }
     }
 
