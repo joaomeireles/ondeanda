@@ -9,6 +9,7 @@ export default function Map3D() {
   const stopMarkersRef = useRef([]);
   const routeLayersRef = useRef([]);
   const stopListRef = useRef(null);
+  const prevPositionsRef = useRef({});
   const [city, setCity] = useState('lisbon');
   const [vehicles, setVehicles] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -98,6 +99,16 @@ export default function Map3D() {
       try {
         if (city === 'lisbon') {
           const data = await fetch('/api/carris').then(r => r.json()).catch(() => []);
+          // Track previous positions
+          data.forEach(v => {
+            if (!v.id || !v.lat || !v.lon) return;
+            const prev = prevPositionsRef.current[v.id];
+            if (prev) {
+              v.prevLat = prev.lat;
+              v.prevLon = prev.lon;
+            }
+            prevPositionsRef.current[v.id] = { lat: v.lat, lon: v.lon };
+          });
           setVehicles(data || []);
         } else {
           const data = await fetch('/api/porto').then(r => r.json()).catch(() => []);
@@ -137,6 +148,9 @@ export default function Map3D() {
           if (selected.lat && selected.lon) {
             url += `&lat=${selected.lat}&lon=${selected.lon}`;
           }
+          if (selected.prevLat && selected.prevLon) {
+            url += `&prevLat=${selected.prevLat}&prevLon=${selected.prevLon}`;
+          }
           if (selected.trip_id) {
             url += `&trip_id=${encodeURIComponent(selected.trip_id)}`;
           }
@@ -170,10 +184,8 @@ export default function Map3D() {
         if (d < minDist) { minDist = d; splitIdx = i; }
       });
 
-      // Invert: treat the part after the bus as past (gray) and before as future (color)
-      // This matches the visual expectation that gray is done and color is remaining
-      const past = coords.slice(splitIdx);
-      const future = coords.slice(0, splitIdx + 1);
+      const past = coords.slice(0, splitIdx + 1);
+      const future = coords.slice(splitIdx);
 
       const pastId = 'route-past';
       const futureId = 'route-future';
@@ -452,6 +464,7 @@ export default function Map3D() {
                   <div style={{ fontSize: 13, color: '#333', marginBottom: 4 }}>
                     Próxima paragem estimada: <strong>{nearestStop.stop_name}</strong>
                     {nearestStop.arrival && <span> · horário previsto {nearestStop.arrival}</span>}
+                    {nearestStop.delay && <span style={{ color: nearestStop.delay.startsWith('+') ? '#FF3B30' : '#34C759', fontWeight: 600 }}> · {nearestStop.delay}</span>}
                   </div>
                 )}
                 {details.note && (
@@ -479,7 +492,10 @@ export default function Map3D() {
                   borderRadius: 4
                 }}>
                   <span>{s.stop_name || s.stop_id}</span>
-                  {s.arrival && <span style={{ color: s.isPast ? '#aaa' : '#666', fontSize: 12 }}>{s.arrival}</span>}
+                  <span>
+                    {s.arrival && <span style={{ color: s.isPast ? '#aaa' : '#666', fontSize: 12 }}>{s.arrival}</span>}
+                    {s.delay && <span style={{ color: s.delay.startsWith('+') ? '#FF3B30' : '#34C759', fontSize: 11, marginLeft: 4 }}>{s.delay}</span>}
+                  </span>
                 </div>
               ))}
             </div>
