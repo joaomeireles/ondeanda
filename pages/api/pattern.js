@@ -2,6 +2,21 @@ import carrisData from '../../lib/carris-data.json';
 import liveSchedules from '../../lib/live-trip-schedules.json';
 import metroSchedules from '../../lib/metro-live-schedules.json';
 
+function minutesSinceMidnight(h, m) {
+  return h * 60 + m;
+}
+
+function calcDelay(arrival, nowMin) {
+  if (!arrival) return null;
+  const [h, m] = arrival.split(':').map(Number);
+  let arrMin = minutesSinceMidnight(h, m);
+  // Handle midnight wrap: if arrival is much smaller than now, it's next day
+  if (arrMin < nowMin - 12 * 60) arrMin += 24 * 60;
+  const diff = nowMin - arrMin;
+  if (Math.abs(diff) < 2) return 'no horário';
+  return diff > 0 ? `+${diff}min` : `${diff}min`;
+}
+
 export default async function handler(req, res) {
   const { id, source, trip_id, lat, lon, prevLat, prevLon } = req.query;
   if (!id) return res.status(400).json({ error: 'id required' });
@@ -10,7 +25,7 @@ export default async function handler(req, res) {
     const data = carrisData[id] || carrisData[id.split('_')[0] + '_0'];
     if (data && data.coordinates && data.coordinates.length > 1) {
       const now = new Date();
-      const nowMin = now.getHours() * 60 + now.getMinutes();
+      const nowMin = minutesSinceMidnight(now.getHours(), now.getMinutes());
 
       let stops = data.stops || [];
       let note = 'Horários de um serviço representativo.';
@@ -28,14 +43,14 @@ export default async function handler(req, res) {
         for (const [tid, tripStops] of Object.entries(liveSchedules)) {
           if (!tid.includes(routePrefix) || !tripStops?.length) continue;
 
-          // Find nearest upcoming stop
           let nearestUpcoming = null;
           let minDist = Infinity;
           for (const s of tripStops) {
             if (!s.lat || !s.lon || !s.arrival) continue;
             const [h, m] = s.arrival.split(':').map(Number);
-            const arrMin = h * 60 + m;
-            if (arrMin < nowMin - 20) continue;
+            let arrMin = minutesSinceMidnight(h, m);
+            if (arrMin < nowMin - 12 * 60) arrMin += 24 * 60;
+            if (arrMin < nowMin - 30) continue;
             const d = Math.hypot(s.lon - vLon, s.lat - vLat);
             if (d < minDist) {
               minDist = d;
@@ -44,7 +59,7 @@ export default async function handler(req, res) {
           }
           if (!nearestUpcoming) continue;
 
-          // Direction check if we have previous position
+          // Direction check
           if (pLat && pLon && tripStops.length > 1) {
             const stopIdx = tripStops.findIndex(s => s.stop_id === nearestUpcoming.stop_id);
             if (stopIdx > 0) {
@@ -53,7 +68,7 @@ export default async function handler(req, res) {
                 const moveVec = [vLon - pLon, vLat - pLat];
                 const routeVec = [nearestUpcoming.lon - prevStop.lon, nearestUpcoming.lat - prevStop.lat];
                 const dot = moveVec[0] * routeVec[0] + moveVec[1] * routeVec[1];
-                if (dot < 0) continue; // wrong direction
+                if (dot < 0) continue;
               }
             }
           }
@@ -78,13 +93,13 @@ export default async function handler(req, res) {
         let delay = null;
         if (s.arrival) {
           const [h, m] = s.arrival.split(':').map(Number);
-          const arrMin = h * 60 + m;
+          let arrMin = minutesSinceMidnight(h, m);
+          if (arrMin < nowMin - 12 * 60) arrMin += 24 * 60;
           isPast = arrMin < nowMin - 5;
           if (!isPast && lat && lon) {
             const d = Math.hypot(s.lon - parseFloat(lon), s.lat - parseFloat(lat));
-            if (d < 0.005) {
-              const delayMin = nowMin - arrMin;
-              delay = delayMin > 1 ? `+${delayMin}min` : delayMin < -1 ? `${delayMin}min` : 'no horário';
+            if (d < 0.008) {
+              delay = calcDelay(s.arrival, nowMin);
             }
           }
         }
@@ -99,7 +114,6 @@ export default async function handler(req, res) {
         };
       });
 
-      // Check if shape needs reversing
       let coordinates = data.coordinates;
       if (path.length > 1 && path[0].lat && path[path.length - 1].lat) {
         const firstStop = [path[0].lon, path[0].lat];
@@ -171,7 +185,7 @@ export default async function handler(req, res) {
       const vLat = parseFloat(lat);
       const vLon = parseFloat(lon);
       const now = new Date();
-      const nowMin = now.getHours() * 60 + now.getMinutes();
+      const nowMin = minutesSinceMidnight(now.getHours(), now.getMinutes());
       let bestTrip = null;
       let bestScore = Infinity;
 
@@ -183,8 +197,9 @@ export default async function handler(req, res) {
         for (const s of tripStops) {
           if (!s.lat || !s.lon || !s.arrival) continue;
           const [h, m] = s.arrival.split(':').map(Number);
-          const arrMin = h * 60 + m;
-          if (arrMin < nowMin - 20) continue;
+          let arrMin = minutesSinceMidnight(h, m);
+          if (arrMin < nowMin - 12 * 60) arrMin += 24 * 60;
+          if (arrMin < nowMin - 30) continue;
           const d = Math.hypot(s.lon - vLon, s.lat - vLat);
           if (d < minDist) {
             minDist = d;
@@ -203,13 +218,13 @@ export default async function handler(req, res) {
           let delay = null;
           if (s.arrival) {
             const [h, m] = s.arrival.split(':').map(Number);
-            const arrMin = h * 60 + m;
+            let arrMin = minutesSinceMidnight(h, m);
+            if (arrMin < nowMin - 12 * 60) arrMin += 24 * 60;
             isPast = arrMin < nowMin - 5;
             if (!isPast) {
               const d = Math.hypot(s.lon - parseFloat(lon), s.lat - parseFloat(lat));
-              if (d < 0.005) {
-                const delayMin = nowMin - arrMin;
-                delay = delayMin > 1 ? `+${delayMin}min` : delayMin < -1 ? `${delayMin}min` : 'no horário';
+              if (d < 0.008) {
+                delay = calcDelay(s.arrival, nowMin);
               }
             }
           }
